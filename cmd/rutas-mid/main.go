@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -27,6 +28,9 @@ func ejecutar() error {
 	defer detener()
 
 	cfg := config.Cargar()
+	if err := cfg.Validar(); err != nil {
+		return fmt.Errorf("configuración inválida: %w", err)
+	}
 
 	clienteRutas, err := rutascrud.NuevoClienteRutas(cfg.URLRutasCRUD, cfg.TimeoutRutas, cfg.SecretoGateway, cfg.TokenRutas)
 	if err != nil {
