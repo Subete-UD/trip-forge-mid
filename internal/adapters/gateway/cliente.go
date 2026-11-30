@@ -99,18 +99,18 @@ func (c *ClienteBase) Obtener(ctx context.Context, ruta string, consulta url.Val
 	}
 }
 
-// esRetrable decide si un error es recuperable: red, timeout, 502, 503, 504.
-// Nunca reintentar 4xx (excepto 401 manejado por el proveedor).
+// esRetrable decide si un error es recuperable: red, timeout o 5xx.
+// Nunca reintentar 4xx (excepto 401 manejado por el proveedor) ni una
+// respuesta 200 con JSON inválido.
 func (c *ClienteBase) esRetrable(estado int, err error) bool {
-	if err != nil {
-		// Error de red o timeout
+	if err == nil || !errors.Is(err, ErrNoDisponible) {
+		return false
+	}
+	if estado == 0 {
+		// Fallo de red o plazo agotado: no hubo estado HTTP.
 		return true
 	}
-	switch estado {
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return true
-	}
-	return false
+	return estado >= 500 && estado <= 599
 }
 
 // pedir ejecuta una sola petición HTTP sin reintento.

@@ -1,0 +1,78 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func clienteBaseDePrueba(t *testing.T, servidor *httptest.Server) *ClienteBase {
+	t.Helper()
+	cliente, err := NuevoClienteBase("prueba", servidor.URL, time.Second, "", "")
+	if err != nil {
+		t.Fatalf("cliente base: %v", err)
+	}
+	return cliente
+}
+
+func TestClienteBaseReintentaUn5xxYLuegoResponde200(t *testing.T) {
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if llamadas.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer servidor.Close()
+
+	var objetivo struct {
+		OK bool `json:"ok"`
+	}
+	estado, err := clienteBaseDePrueba(t, servidor).Obtener(context.Background(), "/ruta", nil, &objetivo)
+	if err != nil || estado != http.StatusOK || !objetivo.OK {
+		t.Fatalf("estado=%d err=%v objetivo=%+v", estado, err, objetivo)
+	}
+	if llamadas.Load() != 2 {
+		t.Fatalf("llamadas = %d, se esperaba el reintento único", llamadas.Load())
+	}
+}
+
+func TestClienteBaseDos5xxDanNoDisponible(t *testing.T) {
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llamadas.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer servidor.Close()
+
+	_, err := clienteBaseDePrueba(t, servidor).Obtener(context.Background(), "/ruta", nil, nil)
+	if !errors.Is(err, ErrNoDisponible) {
+		t.Fatalf("err = %v, se esperaba ErrNoDisponible", err)
+	}
+	if llamadas.Load() != 2 {
+		t.Fatalf("llamadas = %d, se esperaba como máximo un reintento", llamadas.Load())
+	}
+}
+
+func TestClienteBase403NoReintenta(t *testing.T) {
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llamadas.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer servidor.Close()
+
+	_, err := clienteBaseDePrueba(t, servidor).Obtener(context.Background(), "/ruta", nil, nil)
+	if !errors.Is(err, ErrPermisoDenegado) {
+		t.Fatalf("err = %v, se esperaba ErrPermisoDenegado", err)
+	}
+	if llamadas.Load() != 1 {
+		t.Fatalf("llamadas = %d, un 403 nunca se reintenta", llamadas.Load())
+	}
+}
