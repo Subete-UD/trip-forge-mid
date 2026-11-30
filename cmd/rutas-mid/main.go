@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -27,6 +28,9 @@ func ejecutar() error {
 	defer detener()
 
 	cfg := config.Cargar()
+	if err := cfg.Validar(); err != nil {
+		return fmt.Errorf("configuración inválida: %w", err)
+	}
 
 	clienteRutas, err := rutascrud.NuevoClienteRutas(cfg.URLRutasCRUD, cfg.TimeoutRutas, cfg.SecretoGateway, cfg.TokenRutas)
 	if err != nil {
@@ -73,7 +77,7 @@ func usarGatewayRutas(cfg config.Config, cliente *rutascrud.ClienteRutas) error 
 	if cfg.ClientIDRutas == "" || cfg.ClientSecretRutas == "" {
 		return nil
 	}
-	proveedor, err := gateway.NuevoProveedorToken(cfg.GatewayURL, cfg.ClientIDRutas, cfg.ClientSecretRutas, cfg.TimeoutRutas, "rutas:leer")
+	proveedor, err := gateway.NuevoProveedorToken(cfg.GatewayURL, cfg.ClientIDRutas, cfg.ClientSecretRutas, cfg.TimeoutToken, "rutas:leer")
 	if err != nil {
 		return err
 	}
@@ -87,7 +91,7 @@ func usarGatewayReputacion(cfg config.Config, cliente *reputacion.ClienteReputac
 	if cfg.ClientIDReputacion == "" || cfg.ClientSecretReputacion == "" {
 		return nil
 	}
-	proveedor, err := gateway.NuevoProveedorToken(cfg.GatewayURL, cfg.ClientIDReputacion, cfg.ClientSecretReputacion, cfg.TimeoutReputacion, "perfiles:leer")
+	proveedor, err := gateway.NuevoProveedorToken(cfg.GatewayURL, cfg.ClientIDReputacion, cfg.ClientSecretReputacion, cfg.TimeoutToken, "perfiles:leer")
 	if err != nil {
 		return err
 	}

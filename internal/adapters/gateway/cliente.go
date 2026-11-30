@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 )
 
 var (
@@ -24,8 +26,13 @@ const (
 	cabeceraReqID     = "X-Request-Id"
 	cabeceraContentTy = "Content-Type"
 	cabeceraAccept    = "Accept"
-	megabytes         = 1 << 20
 )
+
+// MaxRespuesta es el tamaño máximo que se lee de una respuesta de un vecino: 4 MiB.
+// Una página de 100 rutas con trazados largos o una respuesta de openrouteservice
+// pesan decenas de KB a varios MB; por encima de este tope la respuesta se rechaza
+// en lugar de truncarla.
+const MaxRespuesta = 4 << 20
 
 // ClienteBase es el cliente HTTP compartido para todas las dependencias.
 type ClienteBase struct {
@@ -148,7 +155,7 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 		}
 		peticion.Header.Set(cabeceraAuth, "Bearer "+token)
 	}
-	if id := requestIDDe(ctx); id != "" {
+	if id := app.RequestIDDe(ctx); id != "" {
 		peticion.Header.Set(cabeceraReqID, id)
 	}
 	if cuerpo != nil {
@@ -163,9 +170,12 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 	defer respuesta.Body.Close()
 
 	// Leer el cuerpo siempre para que la conexión se reutilice
-	cuerpoRespuesta, err := io.ReadAll(io.LimitReader(respuesta.Body, megabytes))
+	cuerpoRespuesta, err := io.ReadAll(io.LimitReader(respuesta.Body, MaxRespuesta+1))
 	if err != nil {
 		return respuesta.StatusCode, fmt.Errorf("%w: no se pudo leer la respuesta de %s", ErrNoDisponible, c.nombre)
+	}
+	if len(cuerpoRespuesta) > MaxRespuesta {
+		return respuesta.StatusCode, fmt.Errorf("%w: la respuesta de %s supera el tope de %d bytes", ErrRespuestaInvalida, c.nombre, MaxRespuesta)
 	}
 
 	// Interpretar errores HTTP
@@ -190,13 +200,4 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 	default:
 		return respuesta.StatusCode, fmt.Errorf("%w: %s respondió %d", ErrNoDisponible, c.nombre, respuesta.StatusCode)
 	}
-}
-
-func requestIDDe(ctx context.Context) string {
-	if v := ctx.Value("request-id"); v != nil {
-		if s, ok := v.(string); ok {
-			return s
-		}
-	}
-	return ""
 }

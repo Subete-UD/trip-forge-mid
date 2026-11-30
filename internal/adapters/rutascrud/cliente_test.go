@@ -87,7 +87,7 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 
 	desde := time.Date(2030, 1, 15, 6, 0, 0, 0, time.UTC)
 	hasta := time.Date(2030, 1, 15, 9, 0, 0, 0, time.UTC)
-	ctx := context.WithValue(context.Background(), "request-id", "req-7")
+	ctx := app.ConRequestID(context.Background(), "req-7")
 	pagina, err := cliente.ListarRutas(ctx, app.FiltroRutas{
 		ConductorID: "usr-12",
 		Estado:      domain.Abierta,

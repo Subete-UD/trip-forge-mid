@@ -5,6 +5,7 @@
 package config
 
 import (
+	"fmt"
 	"log"
 	"math"
 	"os"
@@ -17,6 +18,8 @@ import (
 type Config struct {
 	SecretoGateway string
 	GatewayURL     string
+	// TimeoutToken es el plazo de la petición de token client_credentials al gateway.
+	TimeoutToken time.Duration
 
 	URLRutasCRUD      string
 	TimeoutRutas      time.Duration
@@ -45,6 +48,7 @@ func Cargar() Config {
 	return Config{
 		SecretoGateway:         variable("GATEWAY_SECRET", ""),
 		GatewayURL:             variable("GATEWAY_URL", ""),
+		TimeoutToken:           milisegundos("TOKEN_TIMEOUT_MS", 3000),
 		URLRutasCRUD:           variable("RUTAS_CRUD_URL", "http://127.0.0.1:8081"),
 		TimeoutRutas:           milisegundos("RUTAS_TIMEOUT_MS", 3000),
 		TokenRutas:             variable("RUTAS_TOKEN", ""),
@@ -65,6 +69,25 @@ func Cargar() Config {
 		RadioM:       numeroPositivo("RADIO_M", 800),
 		Concurrencia: enteroPositivo("REPUTACION_CONCURRENCIA", 4),
 	}
+}
+
+// Validar rechaza una configuración de credenciales que dejaría al MID llamando a un vecino
+// sin token: el id y el secreto de cada dependencia van juntos y necesitan GATEWAY_URL. Un
+// valor mal escrito de un plazo se corrige con su defecto, pero esto no: es un error de despliegue.
+func (c Config) Validar() error {
+	pares := []struct{ prefijo, id, secreto string }{
+		{"RUTAS", c.ClientIDRutas, c.ClientSecretRutas},
+		{"REPUTACION", c.ClientIDReputacion, c.ClientSecretReputacion},
+	}
+	for _, par := range pares {
+		if (par.id == "") != (par.secreto == "") {
+			return fmt.Errorf("%s_CLIENT_ID y %s_CLIENT_SECRET deben definirse juntos", par.prefijo, par.prefijo)
+		}
+		if par.id != "" && c.GatewayURL == "" {
+			return fmt.Errorf("%s_CLIENT_ID y %s_CLIENT_SECRET requieren GATEWAY_URL", par.prefijo, par.prefijo)
+		}
+	}
+	return nil
 }
 
 func variable(nombre, defecto string) string {

@@ -37,7 +37,7 @@ func TestPuntajeConsultaRutaYCabeceras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	ctx := context.WithValue(context.Background(), "request-id", "req-9")
+	ctx := app.ConRequestID(context.Background(), "req-9")
 	reputacion, err := cliente.Puntaje(ctx, "usr-12")
 	if err != nil {
 		t.Fatalf("consultar: %v", err)

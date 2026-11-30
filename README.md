@@ -25,14 +25,14 @@ Si la reputación no responde, la búsqueda devuelve `503`. Contrato completo en
 
 ```bash
 go test -race ./...
-go run ./cmd/rutas-mid     # escucha en :8082
+go run ./cmd/rutas-mid     # escucha en 127.0.0.1:8082
 
 # o como imagen (multi-stage, distroless, nonroot)
 docker build -t rutas-mid .
 docker run --rm -p 8082:8082 --env-file .env rutas-mid
 ```
 
-`internal/arquitectura_test.go` corre en `go test ./...` y falla si `domain` o `app` importan `adapters`, `net/http` o chi.
+`internal/arquitectura_test.go` corre en `go test ./...` y falla si `domain` o `app` importan algo distinto de la biblioteca estándar (y `domain`, en el caso de `app`), o importan `os` o `net/http`, o si un adaptador importa a otro (salvo `gateway`, la base HTTP compartida). Su prueba de sí mismo comprueba cada regla con importaciones de ejemplo.
 
 Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-forge-infra](https://github.com/Subete-UD/trip-forge-infra).
 
@@ -40,13 +40,14 @@ Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-for
 
 | Variable | Para qué |
 | --- | --- |
-| `HTTP_ADDR` | Dirección de escucha (`:8082`) |
+| `HTTP_ADDR` | Dirección de escucha (`127.0.0.1:8082`; la imagen de Docker usa `:8082`) |
 | `RUTAS_CRUD_URL`, `RUTAS_TOKEN` | CRUD de rutas y su token |
 | `REPUTACION_URL`, `REPUTACION_TOKEN` | Servicio de reputación del grupo B |
 | `RADIO_M` | Radio de cercanía en metros |
 | `ORS_URL`, `ORS_API_KEY` | openrouteservice (sin clave, solo falla la generación de trazados) |
 | `GATEWAY_SECRET` | Valor esperado en `X-Cluster-Secret` |
 | `GATEWAY_URL`, `RUTAS_CLIENT_ID`, `RUTAS_CLIENT_SECRET`, `REPUTACION_CLIENT_ID`, `REPUTACION_CLIENT_SECRET` | Llamadas por el gateway con `client_credentials` |
+| `TOKEN_TIMEOUT_MS` | Plazo de la petición de token al gateway (`3000`). Un id sin su secreto, o un par sin `GATEWAY_URL`, impide el arranque |
 
 ## Alcances del gateway
 
