@@ -1,4 +1,4 @@
-package clients
+package reputacion
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func TestPuntajeConsultaRutaYCabeceras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	ctx := ConRequestID(context.Background(), "req-9")
+	ctx := context.WithValue(context.Background(), "request-id", "req-9")
 	reputacion, err := cliente.Puntaje(ctx, "usr-12")
 	if err != nil {
 		t.Fatalf("consultar: %v", err)
@@ -164,8 +164,8 @@ func TestPuntajeRechazaIdentificadorInvalido(t *testing.T) {
 		t.Fatalf("construir el cliente: %v", err)
 	}
 	for _, id := range []string{"a/b", "usr 12", "../usr-12", ""} {
-		if _, err := cliente.Puntaje(context.Background(), id); !errors.Is(err, ErrRespuestaInesperada) {
-			t.Fatalf("Puntaje(%q) = %v, se esperaba ErrRespuestaInesperada", id, err)
+		if _, err := cliente.Puntaje(context.Background(), id); !errors.Is(err, gateway.ErrRespuestaInvalida) {
+			t.Fatalf("Puntaje(%q) = %v, se esperaba gateway.ErrRespuestaInvalida", id, err)
 		}
 	}
 	if peticiones != 0 {
