@@ -24,8 +24,13 @@ const (
 	cabeceraReqID     = "X-Request-Id"
 	cabeceraContentTy = "Content-Type"
 	cabeceraAccept    = "Accept"
-	megabytes         = 1 << 20
 )
+
+// MaxRespuesta es el tamaño máximo que se lee de una respuesta de un vecino: 4 MiB.
+// Una página de 100 rutas con trazados largos o una respuesta de openrouteservice
+// pesan decenas de KB a varios MB; por encima de este tope la respuesta se rechaza
+// en lugar de truncarla.
+const MaxRespuesta = 4 << 20
 
 // ClienteBase es el cliente HTTP compartido para todas las dependencias.
 type ClienteBase struct {
@@ -156,9 +161,12 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 	defer respuesta.Body.Close()
 
 	// Leer el cuerpo siempre para que la conexión se reutilice
-	cuerpoRespuesta, err := io.ReadAll(io.LimitReader(respuesta.Body, megabytes))
+	cuerpoRespuesta, err := io.ReadAll(io.LimitReader(respuesta.Body, MaxRespuesta+1))
 	if err != nil {
 		return respuesta.StatusCode, fmt.Errorf("%w: no se pudo leer la respuesta de %s", ErrNoDisponible, c.nombre)
+	}
+	if len(cuerpoRespuesta) > MaxRespuesta {
+		return respuesta.StatusCode, fmt.Errorf("%w: la respuesta de %s supera el tope de %d bytes", ErrRespuestaInvalida, c.nombre, MaxRespuesta)
 	}
 
 	// Interpretar errores HTTP
