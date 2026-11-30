@@ -18,10 +18,6 @@ import (
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
-const (
-	maxRespuesta = 4 << 10
-)
-
 type trazadoJSON struct {
 	Type        string      `json:"type"`
 	Coordinates [][]float64 `json:"coordinates"`
@@ -132,8 +128,8 @@ func (c *ClienteORS) consultar(ctx context.Context, cuerpo []byte) (domain.Traza
 			return nil, false, fmt.Errorf("%w: proveedor vial respondió %d", gateway.ErrNoDisponible, respuesta.StatusCode)
 		}
 	}
-	datosCrudos, err := io.ReadAll(io.LimitReader(respuesta.Body, maxRespuesta+1))
-	if err != nil || len(datosCrudos) > maxRespuesta {
+	datosCrudos, err := io.ReadAll(io.LimitReader(respuesta.Body, gateway.MaxRespuesta+1))
+	if err != nil || len(datosCrudos) > gateway.MaxRespuesta {
 		return nil, false, fmt.Errorf("%w: respuesta vial demasiado grande o ilegible", gateway.ErrNoDisponible)
 	}
 	var datos struct {
