@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/mid"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 	"github.com/go-chi/chi/v5"
 )
@@ -17,7 +17,7 @@ import (
 // dependencia externa que pueda caerse.
 const codigoDependenciaNoDisponible = "dependencia_no_disponible"
 
-func buscarRutasCompatibles(servicio *mid.Servicio) http.HandlerFunc {
+func buscarRutasCompatibles(servicio *app.Servicio) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		busqueda, err := leerBusqueda(r)
 		if err != nil {
@@ -29,18 +29,26 @@ func buscarRutasCompatibles(servicio *mid.Servicio) http.HandlerFunc {
 			responderErrorMID(w, r, err, "")
 			return
 		}
-		responderJSON(w, http.StatusOK, resultado)
+		responderJSON(w, http.StatusOK, respuestaBusqueda(resultado))
 	}
 }
 
-func panelConductor(servicio *mid.Servicio) http.HandlerFunc {
+func idConductorValido(id string) bool {
+	if id == "" {
+		return false
+	}
+	matched, _ := regexp.MatchString(`^[A-Za-z0-9_-]{1,128}$`, id)
+	return matched
+}
+
+func panelConductor(servicio *app.Servicio) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		conductorID := strings.TrimSpace(chi.URLParam(r, "id"))
 		if conductorID == "" {
 			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "es obligatorio"}, "")
 			return
 		}
-		if !clients.IDConductorValido(conductorID) {
+		if !idConductorValido(conductorID) {
 			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "tiene un formato inválido"}, "")
 			return
 		}
@@ -49,17 +57,17 @@ func panelConductor(servicio *mid.Servicio) http.HandlerFunc {
 			responderErrorMID(w, r, err, conductorID)
 			return
 		}
-		responderJSON(w, http.StatusOK, panel)
+		responderJSON(w, http.StatusOK, respuestaPanel(panel))
 	}
 }
 
-// contextoDependencias propaga el X-Request-Id entrante a los clientes HTTP.
+// contextoDependencias propaga el X-Request-Id entrante a los adaptadores HTTP.
 // El middleware guarda el identificador en una clave privada de httpapi, así
-// que se copia a la clave pública de clients.
+// que se copia a la clave pública de app.
 func contextoDependencias(r *http.Request) context.Context {
 	ctx := r.Context()
 	if id := requestIDDe(ctx); id != "" {
-		return clients.ConRequestID(ctx, id)
+		return app.ConRequestID(ctx, id)
 	}
 	return ctx
 }
@@ -98,13 +106,13 @@ func mapearErrorMID(err error, conductorID string) (int, errorRespuesta) {
 		}
 	}
 
-	var dependencia *mid.ErrorDependencia
+	var dependencia *app.ErrorDependencia
 	if errors.As(err, &dependencia) {
 		mensaje := "Una dependencia del MID no está disponible"
 		switch dependencia.Servicio {
-		case mid.ServicioReputacion:
+		case app.ServicioReputacion:
 			mensaje = "El servicio de reputación no está disponible"
-		case mid.ServicioRutas:
+		case app.ServicioRutas:
 			mensaje = "El servicio de rutas no está disponible"
 		}
 		return http.StatusServiceUnavailable, errorRespuesta{
@@ -114,7 +122,7 @@ func mapearErrorMID(err error, conductorID string) (int, errorRespuesta) {
 		}
 	}
 
-	if errors.Is(err, mid.ErrConductorNoEncontrado) {
+	if errors.Is(err, app.ErrConductorNoEncontrado) {
 		detalle := map[string]any{}
 		if conductorID != "" {
 			detalle["conductorId"] = conductorID

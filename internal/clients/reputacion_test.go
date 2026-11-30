@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
@@ -89,18 +91,18 @@ func TestPuntajeErroresTipados(t *testing.T) {
 		cuerpo   string
 		esperado error
 	}{
-		{"perfil inexistente", http.StatusNotFound, `{"codigo":"no_encontrada"}`, ErrPerfilNoEncontrado},
-		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, ErrNoDisponible},
-		{"puerta de enlace", http.StatusBadGateway, ``, ErrNoDisponible},
-		{"petición inesperada", http.StatusBadRequest, `{}`, ErrRespuestaInesperada},
-		{"JSON inválido", http.StatusOK, `{"puntaje":`, ErrNoDisponible},
-		{"puntaje fuera de rango", http.StatusOK, `{"puntaje":7,"insignia":"confiable"}`, ErrNoDisponible},
-		{"puntaje negativo", http.StatusOK, `{"puntaje":-1,"insignia":"regular"}`, ErrNoDisponible},
-		{"puntaje ausente", http.StatusOK, `{"insignia":"regular"}`, ErrNoDisponible},
-		{"insignia desconocida", http.StatusOK, `{"puntaje":4,"insignia":"excelente"}`, ErrNoDisponible},
-		{"insignia ausente", http.StatusOK, `{"puntaje":4}`, ErrNoDisponible},
-		{"tasa de cancelación inválida", http.StatusOK, `{"puntaje":4,"insignia":"regular","tasaCancelacion":2}`, ErrNoDisponible},
-		{"viajes negativos", http.StatusOK, `{"puntaje":4,"insignia":"regular","viajesCompletados":-1}`, ErrNoDisponible},
+		{"perfil inexistente", http.StatusNotFound, `{"codigo":"no_encontrada"}`, app.ErrPerfilNoEncontrado},
+		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, gateway.ErrNoDisponible},
+		{"puerta de enlace", http.StatusBadGateway, ``, gateway.ErrNoDisponible},
+		{"petición inesperada", http.StatusBadRequest, `{}`, gateway.ErrRespuestaInvalida},
+		{"JSON inválido", http.StatusOK, `{"puntaje":`, gateway.ErrRespuestaInvalida},
+		{"puntaje fuera de rango", http.StatusOK, `{"puntaje":7,"insignia":"confiable"}`, gateway.ErrNoDisponible},
+		{"puntaje negativo", http.StatusOK, `{"puntaje":-1,"insignia":"regular"}`, gateway.ErrNoDisponible},
+		{"puntaje ausente", http.StatusOK, `{"insignia":"regular"}`, gateway.ErrNoDisponible},
+		{"insignia desconocida", http.StatusOK, `{"puntaje":4,"insignia":"excelente"}`, gateway.ErrNoDisponible},
+		{"insignia ausente", http.StatusOK, `{"puntaje":4}`, gateway.ErrNoDisponible},
+		{"tasa de cancelación inválida", http.StatusOK, `{"puntaje":4,"insignia":"regular","tasaCancelacion":2}`, gateway.ErrNoDisponible},
+		{"viajes negativos", http.StatusOK, `{"puntaje":4,"insignia":"regular","viajesCompletados":-1}`, gateway.ErrNoDisponible},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nombre, func(t *testing.T) {
@@ -183,7 +185,7 @@ func TestPuntajeRespetaElPlazo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.Puntaje(context.Background(), "usr-12"); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.Puntaje(context.Background(), "usr-12"); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
 }

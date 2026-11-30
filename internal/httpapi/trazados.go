@@ -5,7 +5,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
@@ -14,7 +15,7 @@ type solicitudTrazado struct {
 	Destino rutas.Punto `json:"destino"`
 }
 
-func generarTrazado(generador clients.GeneradorVial) http.HandlerFunc {
+func generarTrazado(generador *app.GeneradorTrazado) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var solicitud solicitudTrazado
 		if err := decodificar(w, r, &solicitud); err != nil {
@@ -33,8 +34,10 @@ func generarTrazado(generador clients.GeneradorVial) http.HandlerFunc {
 			responderVialNoDisponible(w, r)
 			return
 		}
-		trazado, err := generador.Generar(contextoDependencias(r), solicitud.Origen, solicitud.Destino)
-		if errors.Is(err, clients.ErrSinRutaVial) {
+		origen, _ := domain.NuevoPunto(solicitud.Origen.Coordinates[1], solicitud.Origen.Coordinates[0])
+		destino, _ := domain.NuevoPunto(solicitud.Destino.Coordinates[1], solicitud.Destino.Coordinates[0])
+		trazado, err := generador.Generar(contextoDependencias(r), origen, destino)
+		if errors.Is(err, app.ErrSinRutaVial) {
 			responderJSON(w, http.StatusUnprocessableEntity, errorRespuesta{Codigo: "ruta_vial_no_encontrada", Mensaje: "No se encontró un trayecto vial entre origen y destino", Detalle: map[string]any{}})
 			return
 		}
@@ -42,11 +45,7 @@ func generarTrazado(generador clients.GeneradorVial) http.HandlerFunc {
 			responderVialNoDisponible(w, r)
 			return
 		}
-		if err := rutas.ValidarTrazado(trazado); err != nil {
-			responderVialNoDisponible(w, r)
-			return
-		}
-		responderJSON(w, http.StatusOK, trazado)
+		responderJSON(w, http.StatusOK, respuestaTrazado(trazado))
 	}
 }
 

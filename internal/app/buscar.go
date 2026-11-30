@@ -1,11 +1,10 @@
-// Package mid orquesta la búsqueda de rutas compatibles y el panel del
-// conductor.
+// Package app contiene los casos de uso del MID de rutas.
 //
-// No habla con MongoDB: obtiene rutas del CRUD y reputación de Pasajeros y
-// reputación mediante las interfaces BuscadorRutas y ConsultorReputacion. La
-// geometría y el orden viven en internal/domain, de modo que las reglas se
-// prueban con dobles sin HTTP.
-package mid
+// No habla con HTTP ni con MongoDB: obtiene rutas del CRUD y reputación de
+// Pasajeros y reputación mediante los puertos BuscadorRutas y
+// ConsultorReputacion. La geometría y el orden viven en internal/domain, de
+// modo que las reglas se prueban con dobles sin HTTP.
+package app
 
 import (
 	"context"
@@ -15,9 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 const (
@@ -26,47 +23,6 @@ const (
 	// ConcurrenciaDefecto limita las consultas simultáneas de reputación.
 	ConcurrenciaDefecto = 4
 )
-
-const (
-	// ServicioRutas identifica al CRUD en detalle.servicio de un 503.
-	ServicioRutas = "rutas-crud"
-	// ServicioReputacion identifica a Pasajeros y reputación.
-	ServicioReputacion = "reputacion"
-)
-
-var (
-	// ErrConductorNoEncontrado indica que el panel se pidió para un perfil
-	// inexistente.
-	ErrConductorNoEncontrado = errors.New("el perfil del conductor no existe")
-)
-
-// ErrorDependencia indica que una dependencia necesaria para calcular la
-// respuesta no está disponible. El transporte lo traduce a 503 con
-// detalle.servicio.
-type ErrorDependencia struct {
-	Servicio string
-	Err      error
-}
-
-// Error implementa la interfaz error.
-func (e *ErrorDependencia) Error() string {
-	return "dependencia " + e.Servicio + " no disponible: " + e.Err.Error()
-}
-
-// Unwrap permite inspeccionar la causa con errors.Is.
-func (e *ErrorDependencia) Unwrap() error {
-	return e.Err
-}
-
-// BuscadorRutas es la consulta paginada de rutas al CRUD.
-type BuscadorRutas interface {
-	ListarTodas(ctx context.Context, filtros clients.FiltrosRutas) ([]rutas.Ruta, error)
-}
-
-// ConsultorReputacion devuelve el puntaje y la insignia de un conductor.
-type ConsultorReputacion interface {
-	Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error)
-}
 
 // Opciones configura el radio y la concurrencia del servicio. Los ceros usan
 // los valores por defecto.
@@ -83,38 +39,38 @@ type Busqueda struct {
 	Hasta   time.Time
 }
 
-// Coincidencia es un item de la búsqueda. Reproduce el contrato del MID.
+// Coincidencia es un item de la búsqueda. El transporte le pone forma JSON.
 type Coincidencia struct {
-	Ruta              rutas.Ruta      `json:"ruta"`
-	DistanciaOrigenM  float64         `json:"distanciaOrigenM"`
-	DistanciaDestinoM float64         `json:"distanciaDestinoM"`
-	Puntaje           float64         `json:"puntaje"`
-	PuntajeConductor  float64         `json:"puntajeConductor"`
-	Insignia          domain.Insignia `json:"insignia"`
+	Ruta              domain.Ruta
+	DistanciaOrigenM  float64
+	DistanciaDestinoM float64
+	Puntaje           float64
+	PuntajeConductor  float64
+	Insignia          domain.Insignia
 }
 
 // ResultadoBusqueda es la respuesta completa de GET /rutas/compatibles.
 type ResultadoBusqueda struct {
-	Items  []Coincidencia `json:"items"`
-	RadioM float64        `json:"radioM"`
+	Items  []Coincidencia
+	RadioM float64
 }
 
 // RutaConOcupacion agrega los cupos comprometidos a una ruta del panel.
 type RutaConOcupacion struct {
-	Ruta     rutas.Ruta `json:"ruta"`
-	Ocupados int        `json:"ocupados"`
+	Ruta     domain.Ruta
+	Ocupados int
 }
 
 // Panel es la respuesta de GET /conductores/{id}/panel. Los campos opcionales
 // se copian del perfil cuando el proveedor los informa.
 type Panel struct {
-	ConductorID         string             `json:"conductorId"`
-	Puntaje             float64            `json:"puntaje"`
-	Insignia            domain.Insignia    `json:"insignia"`
-	ViajesCompletados   *int               `json:"viajesCompletados,omitempty"`
-	TasaCancelacion     *float64           `json:"tasaCancelacion,omitempty"`
-	TotalCalificaciones *int               `json:"totalCalificaciones,omitempty"`
-	Rutas               []RutaConOcupacion `json:"rutas"`
+	ConductorID         string
+	Puntaje             float64
+	Insignia            domain.Insignia
+	ViajesCompletados   *int
+	TasaCancelacion     *float64
+	TotalCalificaciones *int
+	Rutas               []RutaConOcupacion
 }
 
 // Servicio implementa las dos operaciones del MID.
@@ -158,7 +114,7 @@ func NuevoServicio(rutas BuscadorRutas, reputacion ConsultorReputacion, opciones
 // candidato es una ruta que ya pasó los filtros geográficos y todavía no tiene
 // reputación.
 type candidato struct {
-	ruta              rutas.Ruta
+	ruta              domain.Ruta
 	distanciaOrigenM  float64
 	distanciaDestinoM float64
 }
@@ -168,8 +124,8 @@ type candidato struct {
 func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusqueda, error) {
 	desde := busqueda.Desde.UTC()
 	hasta := busqueda.Hasta.UTC()
-	encontradas, err := s.rutas.ListarTodas(ctx, clients.FiltrosRutas{
-		Estado: string(rutas.Abierta),
+	encontradas, err := s.rutas.ListarTodas(ctx, FiltroRutas{
+		Estado: domain.Abierta,
 		Desde:  &desde,
 		Hasta:  &hasta,
 	})
@@ -178,7 +134,7 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 	}
 
 	candidatas := make([]candidato, 0, len(encontradas))
-	porID := make(map[string]rutas.Ruta, len(encontradas))
+	porID := make(map[string]domain.Ruta, len(encontradas))
 	vistos := make(map[string]struct{}, len(encontradas))
 	for _, ruta := range encontradas {
 		if _, repetida := vistos[ruta.ID]; repetida {
@@ -187,22 +143,16 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 		vistos[ruta.ID] = struct{}{}
 		// Preselección defensiva: el CRUD ya filtra por estado, pero el MID no
 		// confía en un inventario que llegue incompleto o inconsistente.
-		if ruta.Estado != rutas.Abierta || ruta.CuposDisponibles < 1 || ruta.ConductorID == "" {
+		if ruta.Estado != domain.Abierta || ruta.CuposDisponibles < 1 || ruta.ConductorID == "" {
 			continue
 		}
 		if ruta.Salida.Before(desde) || ruta.Salida.After(hasta) {
 			continue
 		}
-		trazado, err := puntosDelTrazado(ruta.Trazado)
-		if err != nil {
-			log.Printf("mid: se descarta la ruta %q por trazado inválido request_id=%q",
-				ruta.ID, clients.RequestIDDe(ctx))
-			continue
-		}
-		evaluacion, compatible, err := domain.Evaluar(busqueda.Origen, busqueda.Destino, trazado, s.radioM)
+		evaluacion, compatible, err := domain.Evaluar(busqueda.Origen, busqueda.Destino, ruta.Trazado, s.radioM)
 		if err != nil {
 			log.Printf("mid: se descarta la ruta %q en la evaluación geográfica request_id=%q",
-				ruta.ID, clients.RequestIDDe(ctx))
+				ruta.ID, RequestIDDe(ctx))
 			continue
 		}
 		if !compatible {
@@ -285,9 +235,9 @@ func (s *Servicio) consultarReputaciones(ctx context.Context, conductores []stri
 			switch {
 			case err == nil:
 				resultados[conductor] = resultado{reputacion: reputacion}
-			case errors.Is(err, clients.ErrPerfilNoEncontrado):
+			case errors.Is(err, ErrPerfilNoEncontrado):
 				log.Printf("mid: reputación sin perfil conductor=%q request_id=%q",
-					conductor, clients.RequestIDDe(ctx))
+					conductor, RequestIDDe(ctx))
 			default:
 				if fallo == nil {
 					fallo = err

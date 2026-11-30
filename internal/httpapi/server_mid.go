@@ -7,18 +7,17 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/mid"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/go-chi/chi/v5"
 )
 
-// RouterMID arma el API HTTP del MID: salud, búsqueda de rutas compatibles y
-// panel del conductor. El orden del middleware es el mismo que RouterRutas:
+// RouterMID arma el API HTTP del MID: salud, búsqueda de rutas compatibles,
+// panel del conductor y generación de trazados. El orden del middleware es
 // request id, registro, CORS, secreto del gateway y recuperación de pánicos.
-func RouterMID(servicio *mid.Servicio, generadores ...clients.GeneradorVial) http.Handler {
-	var generador clients.GeneradorVial
-	if len(generadores) > 0 {
-		generador = generadores[0]
+func RouterMID(servicio *app.Servicio, proveedores ...app.ProveedorVial) http.Handler {
+	var generador *app.GeneradorTrazado
+	if len(proveedores) > 0 && proveedores[0] != nil {
+		generador, _ = app.NuevoGeneradorTrazado(proveedores[0])
 	}
 	r := chi.NewRouter()
 	r.Use(requestID)
@@ -50,11 +49,11 @@ func RouterMID(servicio *mid.Servicio, generadores ...clients.GeneradorVial) htt
 
 // ServirMID arranca el MID de rutas y se apaga de forma ordenada cuando el
 // contexto se cancela.
-func ServirMID(ctx context.Context, servicio *mid.Servicio, generadores ...clients.GeneradorVial) error {
+func ServirMID(ctx context.Context, servicio *app.Servicio, proveedores ...app.ProveedorVial) error {
 	addr := direccion("127.0.0.1:8082")
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           RouterMID(servicio, generadores...),
+		Handler:           RouterMID(servicio, proveedores...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

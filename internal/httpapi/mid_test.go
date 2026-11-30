@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,20 +11,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/mid"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
+var errDependenciaCaida = errors.New("dependencia caída")
+
 type midRutasFalsas struct {
-	encontradas []rutas.Ruta
+	encontradas []domain.Ruta
 	err         error
-	filtros     []clients.FiltrosRutas
+	filtros     []app.FiltroRutas
 	llamadas    int
 }
 
-func (f *midRutasFalsas) ListarTodas(_ context.Context, filtros clients.FiltrosRutas) ([]rutas.Ruta, error) {
+func (f *midRutasFalsas) ListarTodas(_ context.Context, filtros app.FiltroRutas) ([]domain.Ruta, error) {
 	f.llamadas++
 	f.filtros = append(f.filtros, filtros)
 	if f.err != nil {
@@ -43,7 +44,7 @@ type midReputacionFalsa struct {
 func (f *midReputacionFalsa) Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error) {
 	f.mutex.Lock()
 	f.llamadas = append(f.llamadas, conductorID)
-	f.requestIDs = append(f.requestIDs, clients.RequestIDDe(ctx))
+	f.requestIDs = append(f.requestIDs, app.RequestIDDe(ctx))
 	f.mutex.Unlock()
 
 	if err := f.errores[conductorID]; err != nil {
@@ -51,7 +52,7 @@ func (f *midReputacionFalsa) Puntaje(ctx context.Context, conductorID string) (d
 	}
 	reputacion, existe := f.reputaciones[conductorID]
 	if !existe {
-		return domain.Reputacion{}, clients.ErrPerfilNoEncontrado
+		return domain.Reputacion{}, app.ErrPerfilNoEncontrado
 	}
 	return reputacion, nil
 }
@@ -70,36 +71,33 @@ func (f *midReputacionFalsa) ultimosRequestIDs() []string {
 	return copia
 }
 
-func midRutaDePrueba(id, conductor string) rutas.Ruta {
-	return rutas.Ruta{
+func midRutaDePrueba(id, conductor string) domain.Ruta {
+	return domain.Ruta{
 		ID:          id,
 		ConductorID: conductor,
-		Origen: rutas.Lugar{
+		Origen: domain.Lugar{
 			Nombre: "Chapinero",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0600, 4.6500}},
+			Punto:  domain.Punto{Latitud: 4.6500, Longitud: -74.0600},
 		},
-		Destino: rutas.Lugar{
+		Destino: domain.Lugar{
 			Nombre: "Universidad",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0400, 4.6500}},
+			Punto:  domain.Punto{Latitud: 4.6500, Longitud: -74.0400},
 		},
-		Trazado: rutas.LineString{
-			Type: rutas.TipoLineString,
-			Coordinates: [][]float64{
-				{-74.0600, 4.6500},
-				{-74.0400, 4.6500},
-			},
+		Trazado: domain.Trazado{
+			{Latitud: 4.6500, Longitud: -74.0600},
+			{Latitud: 4.6500, Longitud: -74.0400},
 		},
 		Salida:           time.Date(2030, 1, 15, 7, 0, 0, 0, time.UTC),
 		CuposTotales:     3,
 		CuposDisponibles: 2,
 		PrecioTotal:      12000,
-		Estado:           rutas.Abierta,
+		Estado:           domain.Abierta,
 	}
 }
 
-func midServicioDePrueba(t *testing.T, rutasFake *midRutasFalsas, reputacionFake *midReputacionFalsa) *mid.Servicio {
+func midServicioDePrueba(t *testing.T, rutasFake *midRutasFalsas, reputacionFake *midReputacionFalsa) *app.Servicio {
 	t.Helper()
-	servicio, err := mid.NuevoServicio(rutasFake, reputacionFake, mid.Opciones{})
+	servicio, err := app.NuevoServicio(rutasFake, reputacionFake, app.Opciones{})
 	if err != nil {
 		t.Fatalf("construir el servicio: %v", err)
 	}
@@ -166,7 +164,7 @@ func TestBusquedaRechazaParametrosInvalidos(t *testing.T) {
 }
 
 func TestBusquedaRespondeContrato(t *testing.T) {
-	repositorio := &midRutasFalsas{encontradas: []rutas.Ruta{
+	repositorio := &midRutasFalsas{encontradas: []domain.Ruta{
 		midRutaDePrueba("ruta-uno", "usr-12"),
 	}}
 	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
@@ -182,15 +180,15 @@ func TestBusquedaRespondeContrato(t *testing.T) {
 		t.Fatal("la respuesta debe conservar el X-Request-Id")
 	}
 
-	var resultado mid.ResultadoBusqueda
+	var resultado resultadoBusquedaDTO
 	if err := json.Unmarshal(grabador.Body.Bytes(), &resultado); err != nil {
 		t.Fatalf("decodificar: %v (%s)", err, grabador.Body.String())
 	}
-	if resultado.RadioM != mid.RadioDefectoM || len(resultado.Items) != 1 {
+	if resultado.RadioM != app.RadioDefectoM || len(resultado.Items) != 1 {
 		t.Fatalf("resultado = %+v", resultado)
 	}
 	item := resultado.Items[0]
-	if item.Ruta.ID != "ruta-uno" || item.Insignia != domain.InsigniaConfiable || item.PuntajeConductor != 4.7 {
+	if item.Ruta.ID != "ruta-uno" || item.Insignia != string(domain.InsigniaConfiable) || item.PuntajeConductor != 4.7 {
 		t.Fatalf("item = %+v", item)
 	}
 	if item.DistanciaOrigenM < 0 || item.DistanciaDestinoM < 0 {
@@ -201,7 +199,7 @@ func TestBusquedaRespondeContrato(t *testing.T) {
 		t.Fatalf("filtros = %+v", repositorio.filtros)
 	}
 	filtro := repositorio.filtros[0]
-	if filtro.Estado != string(rutas.Abierta) || filtro.Desde == nil || filtro.Hasta == nil {
+	if filtro.Estado != domain.Abierta || filtro.Desde == nil || filtro.Hasta == nil {
 		t.Fatalf("filtros = %+v", filtro)
 	}
 	if ids := reputacion.ultimosRequestIDs(); len(ids) != 1 || ids[0] != "req-busqueda" {
@@ -211,7 +209,7 @@ func TestBusquedaRespondeContrato(t *testing.T) {
 
 func TestBusquedaSinCandidatosDevuelveListaVacia(t *testing.T) {
 	repositorio := &midRutasFalsas{}
-	reputacion := &midReputacionFalsa{errores: map[string]error{"usr-12": clients.ErrNoDisponible}}
+	reputacion := &midReputacionFalsa{errores: map[string]error{"usr-12": errDependenciaCaida}}
 	manejador := RouterMID(midServicioDePrueba(t, repositorio, reputacion))
 
 	grabador := solicitar(manejador, http.MethodGet, midConsultaValida(), "", "", "")
@@ -235,15 +233,15 @@ func TestBusquedaDependenciaNoDisponible(t *testing.T) {
 	}{
 		{
 			nombre:   "reputación caída",
-			rutas:    &midRutasFalsas{encontradas: []rutas.Ruta{midRutaDePrueba("ruta-uno", "usr-12")}},
-			rep:      &midReputacionFalsa{errores: map[string]error{"usr-12": clients.ErrNoDisponible}},
-			servicio: mid.ServicioReputacion,
+			rutas:    &midRutasFalsas{encontradas: []domain.Ruta{midRutaDePrueba("ruta-uno", "usr-12")}},
+			rep:      &midReputacionFalsa{errores: map[string]error{"usr-12": errDependenciaCaida}},
+			servicio: app.ServicioReputacion,
 		},
 		{
 			nombre:   "CRUD caído",
-			rutas:    &midRutasFalsas{err: clients.ErrNoDisponible},
+			rutas:    &midRutasFalsas{err: errDependenciaCaida},
 			rep:      &midReputacionFalsa{},
-			servicio: mid.ServicioRutas,
+			servicio: app.ServicioRutas,
 		},
 	}
 	for _, caso := range casos {
@@ -268,7 +266,7 @@ func TestPanelRespondeOcupacion(t *testing.T) {
 	primera := midRutaDePrueba("ruta-primera", "usr-12")
 	segunda := midRutaDePrueba("ruta-segunda", "usr-12")
 	segunda.CuposDisponibles = 3
-	repositorio := &midRutasFalsas{encontradas: []rutas.Ruta{segunda, primera}}
+	repositorio := &midRutasFalsas{encontradas: []domain.Ruta{segunda, primera}}
 	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
 		"usr-12": {
 			Puntaje:             4.7,
@@ -287,11 +285,11 @@ func TestPanelRespondeOcupacion(t *testing.T) {
 	if grabador.Header().Get(cabeceraRequestID) != "req-panel" {
 		t.Fatal("la respuesta debe conservar el X-Request-Id")
 	}
-	var panel mid.Panel
+	var panel panelDTO
 	if err := json.Unmarshal(grabador.Body.Bytes(), &panel); err != nil {
 		t.Fatalf("decodificar: %v (%s)", err, grabador.Body.String())
 	}
-	if panel.ConductorID != "usr-12" || panel.Puntaje != 4.7 || panel.Insignia != domain.InsigniaConfiable {
+	if panel.ConductorID != "usr-12" || panel.Puntaje != 4.7 || panel.Insignia != string(domain.InsigniaConfiable) {
 		t.Fatalf("panel = %+v", panel)
 	}
 	if panel.ViajesCompletados == nil || *panel.ViajesCompletados != 12 {
@@ -354,7 +352,7 @@ func TestPanelRechazaIdentificadorConFormatoInvalido(t *testing.T) {
 }
 
 func TestPanelDependenciaNoDisponible(t *testing.T) {
-	repositorio := &midRutasFalsas{err: clients.ErrNoDisponible}
+	repositorio := &midRutasFalsas{err: errDependenciaCaida}
 	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
 		"usr-12": {Puntaje: 4, Insignia: domain.InsigniaConfiable},
 	}}
@@ -365,7 +363,7 @@ func TestPanelDependenciaNoDisponible(t *testing.T) {
 		t.Fatalf("estado = %d: %s", grabador.Code, grabador.Body.String())
 	}
 	_, detalle := decodificarError(t, grabador)
-	if detalle["servicio"] != mid.ServicioRutas {
+	if detalle["servicio"] != app.ServicioRutas {
 		t.Fatalf("detalle = %v", detalle)
 	}
 }

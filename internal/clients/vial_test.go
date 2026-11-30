@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
 func TestORSReintentoCacheYCabeceras(t *testing.T) {
@@ -30,30 +31,30 @@ func TestORSReintentoCacheYCabeceras(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	origen := rutas.Punto{Type: "Point", Coordinates: []float64{-74.06, 4.64}}
-	destino := rutas.Punto{Type: "Point", Coordinates: []float64{-74.04, 4.70}}
+	origen := domain.Punto{Latitud: 4.64, Longitud: -74.06}
+	destino := domain.Punto{Latitud: 4.70, Longitud: -74.04}
 	trazado, err := cliente.Generar(context.Background(), origen, destino)
-	if err != nil || len(trazado.Coordinates) != 3 {
+	if err != nil || len(trazado) != 3 {
 		t.Fatalf("trazado=%+v, err=%v", trazado, err)
 	}
-	trazado.Coordinates[0][0] = 0
+	trazado[0].Longitud = 0
 	servidor.Close() // La caché debe servir el trazado aunque el proveedor caiga.
 	cacheado, err := cliente.Generar(context.Background(), origen, destino)
-	if err != nil || cacheado.Coordinates[0][0] != -74.06 || llamadas.Load() != 2 {
+	if err != nil || cacheado[0].Longitud != -74.06 || llamadas.Load() != 2 {
 		t.Fatalf("caché o copia incorrecta: %+v, llamadas=%d, err=%v", cacheado, llamadas.Load(), err)
 	}
 }
 
 func TestORSSinTrayectoYDegradacion(t *testing.T) {
-	origen := rutas.Punto{Type: "Point", Coordinates: []float64{-74.06, 4.64}}
-	destino := rutas.Punto{Type: "Point", Coordinates: []float64{-74.04, 4.70}}
+	origen := domain.Punto{Latitud: 4.64, Longitud: -74.06}
+	destino := domain.Punto{Latitud: 4.70, Longitud: -74.04}
 	for _, caso := range []struct {
 		nombre   string
 		estado   int
 		esperado error
 		llamadas int
 	}{
-		{"sin trayecto", 422, ErrSinRutaVial, 1},
+		{"sin trayecto", 422, app.ErrSinRutaVial, 1},
 		{"solicitud rechazada", 400, ErrNoDisponible, 1},
 		{"clave inválida", 401, ErrNoDisponible, 1},
 		{"proveedor caído", 503, ErrNoDisponible, 2},
@@ -75,8 +76,8 @@ func TestORSSinTrayectoYDegradacion(t *testing.T) {
 }
 
 func TestORSRespetaContextoYClaveAusente(t *testing.T) {
-	origen := rutas.Punto{Type: "Point", Coordinates: []float64{-74.06, 4.64}}
-	destino := rutas.Punto{Type: "Point", Coordinates: []float64{-74.04, 4.70}}
+	origen := domain.Punto{Latitud: 4.64, Longitud: -74.06}
+	destino := domain.Punto{Latitud: 4.70, Longitud: -74.04}
 	cliente, err := NuevoClienteORS("https://api.openrouteservice.org", "", "driving-car", time.Second, time.Minute)
 	if err != nil {
 		t.Fatal(err)

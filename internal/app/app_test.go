@@ -1,4 +1,4 @@
-package mid
+package app
 
 import (
 	"context"
@@ -6,18 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
+var errNoDisponible = errors.New("dependencia caída")
+
 type rutasFalsas struct {
-	encontradas []rutas.Ruta
+	encontradas []domain.Ruta
 	err         error
-	filtros     []clients.FiltrosRutas
+	filtros     []FiltroRutas
 }
 
-func (f *rutasFalsas) ListarTodas(_ context.Context, filtros clients.FiltrosRutas) ([]rutas.Ruta, error) {
+func (f *rutasFalsas) ListarTodas(_ context.Context, filtros FiltroRutas) ([]domain.Ruta, error) {
 	f.filtros = append(f.filtros, filtros)
 	if f.err != nil {
 		return nil, f.err
@@ -74,7 +74,7 @@ func (f *reputacionFalsa) Puntaje(_ context.Context, conductorID string) (domain
 		return domain.Reputacion{}, err
 	}
 	if !existe {
-		return domain.Reputacion{}, clients.ErrPerfilNoEncontrado
+		return domain.Reputacion{}, ErrPerfilNoEncontrado
 	}
 	return reputacion, nil
 }
@@ -95,30 +95,27 @@ func (f *reputacionFalsa) maximoSimultaneo() int {
 
 // rutaEnLinea usa un trazado horizontal de 2.2 km; el origen y el destino de
 // busquedaDePrueba caen sobre él en el sentido correcto.
-func rutaEnLinea(id, conductor string, salida time.Time) rutas.Ruta {
-	return rutas.Ruta{
+func rutaEnLinea(id, conductor string, salida time.Time) domain.Ruta {
+	return domain.Ruta{
 		ID:          id,
 		ConductorID: conductor,
-		Origen: rutas.Lugar{
+		Origen: domain.Lugar{
 			Nombre: "Chapinero",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0600, 4.6500}},
+			Punto:  domain.Punto{Latitud: 4.6500, Longitud: -74.0600},
 		},
-		Destino: rutas.Lugar{
+		Destino: domain.Lugar{
 			Nombre: "Universidad",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0400, 4.6500}},
+			Punto:  domain.Punto{Latitud: 4.6500, Longitud: -74.0400},
 		},
-		Trazado: rutas.LineString{
-			Type: rutas.TipoLineString,
-			Coordinates: [][]float64{
-				{-74.0600, 4.6500},
-				{-74.0400, 4.6500},
-			},
+		Trazado: domain.Trazado{
+			{Latitud: 4.6500, Longitud: -74.0600},
+			{Latitud: 4.6500, Longitud: -74.0400},
 		},
 		Salida:           salida,
 		CuposTotales:     3,
 		CuposDisponibles: 3,
 		PrecioTotal:      12000,
-		Estado:           rutas.Abierta,
+		Estado:           domain.Abierta,
 	}
 }
 
@@ -150,7 +147,7 @@ func TestBuscarOrdenaPorPuntajeDelConductor(t *testing.T) {
 		"usr-bajo": {Puntaje: 3.0, Insignia: domain.InsigniaRegular},
 		"usr-alto": {Puntaje: 4.8, Insignia: domain.InsigniaConfiable},
 	})
-	repositorio := &rutasFalsas{encontradas: []rutas.Ruta{
+	repositorio := &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-baja", "usr-bajo", time.Date(2030, 1, 15, 7, 0, 0, 0, time.UTC)),
 		rutaEnLinea("ruta-alta", "usr-alto", time.Date(2030, 1, 15, 7, 0, 0, 0, time.UTC)),
 	}}
@@ -181,7 +178,7 @@ func TestBuscarOrdenaPorPuntajeDelConductor(t *testing.T) {
 		t.Fatalf("filtros = %+v", repositorio.filtros)
 	}
 	filtro := repositorio.filtros[0]
-	if filtro.Estado != string(rutas.Abierta) || filtro.Desde == nil || filtro.Hasta == nil {
+	if filtro.Estado != domain.Abierta || filtro.Desde == nil || filtro.Hasta == nil {
 		t.Fatalf("filtros = %+v", filtro)
 	}
 }
@@ -191,7 +188,7 @@ func TestBuscarExcluyeConductorEnObservacion(t *testing.T) {
 		"usr-observado": {Puntaje: 2.0, Insignia: domain.InsigniaEnObservacion},
 		"usr-regular":   {Puntaje: 3.5, Insignia: domain.InsigniaRegular},
 	})
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-observada", "usr-observado", salidaDePrueba()),
 		rutaEnLinea("ruta-regular", "usr-regular", salidaDePrueba()),
 	}}, reputacion, Opciones{})
@@ -219,7 +216,7 @@ func TestBuscarDescartaRutaFueraDeVentana(t *testing.T) {
 			reputacion := nuevaReputacionFalsa(map[string]domain.Reputacion{
 				"usr-12": {Puntaje: 4.8, Insignia: domain.InsigniaConfiable},
 			})
-			servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+			servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 				rutaEnLinea("ruta-fuera", "usr-12", caso.salida),
 			}}, reputacion, Opciones{})
 
@@ -242,7 +239,7 @@ func TestBuscarAceptaSalidasEnLosBordesDeLaVentana(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(map[string]domain.Reputacion{
 		"usr-12": {Puntaje: 4.8, Insignia: domain.InsigniaConfiable},
 	})
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-desde", "usr-12", ventana.Desde),
 		rutaEnLinea("ruta-hasta", "usr-12", ventana.Hasta),
 	}}, reputacion, Opciones{})
@@ -260,9 +257,9 @@ func TestBuscarOmiteConductorSinPerfil(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(map[string]domain.Reputacion{
 		"usr-existe": {Puntaje: 4.0, Insignia: domain.InsigniaConfiable},
 	})
-	reputacion.errores["usr-sin-perfil"] = clients.ErrPerfilNoEncontrado
+	reputacion.errores["usr-sin-perfil"] = ErrPerfilNoEncontrado
 
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-sin-perfil", "usr-sin-perfil", salidaDePrueba()),
 		rutaEnLinea("ruta-existe", "usr-existe", salidaDePrueba()),
 	}}, reputacion, Opciones{})
@@ -278,14 +275,14 @@ func TestBuscarOmiteConductorSinPerfil(t *testing.T) {
 
 func TestBuscarSinCandidatosNoConsultaReputacion(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(nil)
-	reputacion.errores["cualquiera"] = clients.ErrNoDisponible
+	reputacion.errores["cualquiera"] = errNoDisponible
 
 	lejana := rutaEnLinea("ruta-lejana", "usr-12", salidaDePrueba())
-	lejana.Trazado.Coordinates = [][]float64{
-		{-74.2000, 4.6500},
-		{-74.1800, 4.6500},
+	lejana.Trazado = domain.Trazado{
+		{Latitud: 4.6500, Longitud: -74.2000},
+		{Latitud: 4.6500, Longitud: -74.1800},
 	}
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{lejana}}, reputacion, Opciones{})
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{lejana}}, reputacion, Opciones{})
 
 	resultado, err := servicio.Buscar(context.Background(), busquedaDePrueba())
 	if err != nil {
@@ -301,7 +298,7 @@ func TestBuscarSinCandidatosNoConsultaReputacion(t *testing.T) {
 
 func TestBuscarReputacionNoDisponibleSinCandidatosNoFalla(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(nil)
-	reputacion.errores["usr-12"] = clients.ErrNoDisponible
+	reputacion.errores["usr-12"] = errNoDisponible
 	servicio := servicioDePrueba(t, &rutasFalsas{}, reputacion, Opciones{})
 
 	if _, err := servicio.Buscar(context.Background(), busquedaDePrueba()); err != nil {
@@ -311,8 +308,8 @@ func TestBuscarReputacionNoDisponibleSinCandidatosNoFalla(t *testing.T) {
 
 func TestBuscarReputacionNoDisponibleConCandidatos(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(nil)
-	reputacion.errores["usr-12"] = clients.ErrNoDisponible
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	reputacion.errores["usr-12"] = errNoDisponible
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-uno", "usr-12", salidaDePrueba()),
 	}}, reputacion, Opciones{})
 
@@ -328,7 +325,7 @@ func TestBuscarReputacionNoDisponibleConCandidatos(t *testing.T) {
 
 func TestBuscarCRUDNoDisponible(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(nil)
-	servicio := servicioDePrueba(t, &rutasFalsas{err: clients.ErrNoDisponible}, reputacion, Opciones{})
+	servicio := servicioDePrueba(t, &rutasFalsas{err: errNoDisponible}, reputacion, Opciones{})
 
 	_, err := servicio.Buscar(context.Background(), busquedaDePrueba())
 	var dependencia *ErrorDependencia
@@ -341,7 +338,7 @@ func TestBuscarDeduplicaConductores(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(map[string]domain.Reputacion{
 		"usr-12": {Puntaje: 4.0, Insignia: domain.InsigniaConfiable},
 	})
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		rutaEnLinea("ruta-uno", "usr-12", salidaDePrueba()),
 		rutaEnLinea("ruta-dos", "usr-12", salidaDePrueba()),
 	}}, reputacion, Opciones{})
@@ -358,7 +355,7 @@ func TestBuscarDeduplicaConductores(t *testing.T) {
 func TestBuscarLimitaLaConcurrenciaDeReputacion(t *testing.T) {
 	puntajes := map[string]domain.Reputacion{}
 	conductores := []string{"usr-1", "usr-2", "usr-3", "usr-4", "usr-5", "usr-6"}
-	rutasEncontradas := make([]rutas.Ruta, 0, len(conductores))
+	rutasEncontradas := make([]domain.Ruta, 0, len(conductores))
 	for _, conductor := range conductores {
 		puntajes[conductor] = domain.Reputacion{Puntaje: 4.0, Insignia: domain.InsigniaConfiable}
 		rutasEncontradas = append(rutasEncontradas, rutaEnLinea("ruta-"+conductor, conductor, salidaDePrueba()))
@@ -383,8 +380,11 @@ func TestBuscarDescartaTrazadoInvalido(t *testing.T) {
 		"usr-12": {Puntaje: 4.0, Insignia: domain.InsigniaConfiable},
 	})
 	invalida := rutaEnLinea("ruta-invalida", "usr-12", salidaDePrueba())
-	invalida.Trazado.Coordinates = [][]float64{{-74.06, 95}, {-74.04, 4.65}}
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	invalida.Trazado = domain.Trazado{
+		{Latitud: 95, Longitud: -74.06},
+		{Latitud: 4.65, Longitud: -74.04},
+	}
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		invalida,
 		rutaEnLinea("ruta-valida", "usr-12", salidaDePrueba()),
 	}}, reputacion, Opciones{})
@@ -407,7 +407,7 @@ func TestBuscarDescartaRutaSinCupos(t *testing.T) {
 	})
 	sinCupos := rutaEnLinea("ruta-llena", "usr-12", salidaDePrueba())
 	sinCupos.CuposDisponibles = 0
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{sinCupos}}, reputacion, Opciones{})
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{sinCupos}}, reputacion, Opciones{})
 
 	resultado, err := servicio.Buscar(context.Background(), busquedaDePrueba())
 	if err != nil {
@@ -434,7 +434,7 @@ func TestPanelCalculaOcupadosYOrdena(t *testing.T) {
 	primera := rutaEnLinea("ruta-primera", "usr-12", time.Date(2030, 1, 15, 6, 30, 0, 0, time.UTC))
 	primera.CuposDisponibles = 2
 	segunda := rutaEnLinea("ruta-segunda", "usr-12", time.Date(2030, 1, 15, 8, 0, 0, 0, time.UTC))
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{segunda, primera}}, reputacion, Opciones{})
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{segunda, primera}}, reputacion, Opciones{})
 
 	panel, err := servicio.Panel(context.Background(), "usr-12")
 	if err != nil {
@@ -461,7 +461,7 @@ func TestPanelOmiteRutasAjenasYDuplicadas(t *testing.T) {
 	propia := rutaEnLinea("ruta-propia", "usr-12", time.Date(2030, 1, 15, 6, 30, 0, 0, time.UTC))
 	ajena := rutaEnLinea("ruta-ajena", "usr-99", time.Date(2030, 1, 15, 7, 0, 0, 0, time.UTC))
 
-	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{
+	servicio := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{
 		ajena, propia, propia,
 	}}, reputacion, Opciones{})
 
@@ -473,7 +473,7 @@ func TestPanelOmiteRutasAjenasYDuplicadas(t *testing.T) {
 		t.Fatalf("rutas = %+v", panel.Rutas)
 	}
 
-	soloAjena := servicioDePrueba(t, &rutasFalsas{encontradas: []rutas.Ruta{ajena}}, reputacion, Opciones{})
+	soloAjena := servicioDePrueba(t, &rutasFalsas{encontradas: []domain.Ruta{ajena}}, reputacion, Opciones{})
 	panel, err = soloAjena.Panel(context.Background(), "usr-12")
 	if err != nil {
 		t.Fatalf("panel solo con rutas ajenas: %v", err)
@@ -516,7 +516,7 @@ func TestPanelCRUDNoDisponible(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(map[string]domain.Reputacion{
 		"usr-12": {Puntaje: 4.0, Insignia: domain.InsigniaConfiable},
 	})
-	servicio := servicioDePrueba(t, &rutasFalsas{err: clients.ErrNoDisponible}, reputacion, Opciones{})
+	servicio := servicioDePrueba(t, &rutasFalsas{err: errNoDisponible}, reputacion, Opciones{})
 
 	_, err := servicio.Panel(context.Background(), "usr-12")
 	var dependencia *ErrorDependencia
@@ -527,7 +527,7 @@ func TestPanelCRUDNoDisponible(t *testing.T) {
 
 func TestPanelReputacionNoDisponible(t *testing.T) {
 	reputacion := nuevaReputacionFalsa(nil)
-	reputacion.errores["usr-12"] = clients.ErrNoDisponible
+	reputacion.errores["usr-12"] = errNoDisponible
 	servicio := servicioDePrueba(t, &rutasFalsas{}, reputacion, Opciones{})
 
 	_, err := servicio.Panel(context.Background(), "usr-12")

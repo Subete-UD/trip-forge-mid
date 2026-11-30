@@ -7,18 +7,20 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
 // ClienteReputacion consulta GET /perfiles/{id}/puntaje.
 type ClienteReputacion struct {
-	base *clienteBase
+	base *gateway.ClienteBase
 }
 
 // NuevoClienteReputacion construye el cliente de reputación. secreto es el
 // valor de GATEWAY_SECRET y token el token de servicio opcional.
 func NuevoClienteReputacion(baseURL string, plazo time.Duration, secreto, token string) (*ClienteReputacion, error) {
-	base, err := nuevoClienteBase("reputación", baseURL, plazo, secreto, token)
+	base, err := gateway.NuevoClienteBase("reputación", baseURL, plazo, secreto, token)
 	if err != nil {
 		return nil, err
 	}
@@ -39,45 +41,44 @@ type respuestaPuntaje struct {
 //
 // Un 404 se traduce en ErrPerfilNoEncontrado para que el MID omita sus rutas
 // (búsqueda) o responda 404 (panel). Cualquier otro fallo, un JSON inválido o
-// campos fuera del contrato se traducen en ErrNoDisponible.
+// campos fuera del contrato se traducen en gateway.ErrNoDisponible.
 func (c *ClienteReputacion) Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error) {
-	// El identificador se inserta como un segmento literal: se valida antes
-	// para no depender de url.PathEscape y evitar la doble codificación de la
-	// URL. Un valor fuera del patrón no se consulta.
-	if !IDConductorValido(conductorID) {
-		return domain.Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", ErrRespuestaInesperada)
+	if !idConductorValido(conductorID) {
+		return domain.Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", gateway.ErrRespuestaInvalida)
 	}
 	var respuesta respuestaPuntaje
 	consulta := url.Values{}
-	estado, err := c.base.obtener(ctx, "/perfiles/"+conductorID+"/puntaje", consulta, &respuesta)
+	estado, err := c.base.Obtener(ctx, "/perfiles/"+conductorID+"/puntaje", consulta, &respuesta)
 	if err != nil {
 		return domain.Reputacion{}, err
 	}
 	switch {
 	case estado == 404:
-		return domain.Reputacion{}, fmt.Errorf("%w: %s", ErrPerfilNoEncontrado, conductorID)
+		return domain.Reputacion{}, fmt.Errorf("%w: %s", app.ErrPerfilNoEncontrado, conductorID)
+	case estado == 400:
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación respondió 400", gateway.ErrRespuestaInvalida)
 	case estado != 200:
-		return domain.Reputacion{}, errorDeEstado("reputación", estado)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación respondió %d", gateway.ErrNoDisponible, estado)
 	}
 	return validarPuntaje(respuesta)
 }
 
 func validarPuntaje(respuesta respuestaPuntaje) (domain.Reputacion, error) {
 	if respuesta.Puntaje == nil || !enRango(*respuesta.Puntaje, 0, 5) {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", gateway.ErrNoDisponible)
 	}
 	if respuesta.Insignia == nil || !domain.Insignia(*respuesta.Insignia).Valida() {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió una insignia inválida", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió una insignia inválida", gateway.ErrNoDisponible)
 	}
 	if respuesta.ViajesCompletados != nil && *respuesta.ViajesCompletados < 0 {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió viajesCompletados inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió viajesCompletados inválido", gateway.ErrNoDisponible)
 	}
 	if respuesta.TotalCalificaciones != nil && *respuesta.TotalCalificaciones < 0 {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió totalCalificaciones inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió totalCalificaciones inválido", gateway.ErrNoDisponible)
 	}
 	if respuesta.TasaCancelacion != nil &&
 		(!esFinito(*respuesta.TasaCancelacion) || *respuesta.TasaCancelacion < 0 || *respuesta.TasaCancelacion > 1) {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió tasaCancelacion inválida", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió tasaCancelacion inválida", gateway.ErrNoDisponible)
 	}
 	return domain.Reputacion{
 		Puntaje:             *respuesta.Puntaje,

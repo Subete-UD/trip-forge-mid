@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/clients"
 	"github.com/Subete-UD/trip-forge-mid/internal/httpapi"
-	"github.com/Subete-UD/trip-forge-mid/internal/mid"
 )
 
 func main() {
@@ -47,14 +47,14 @@ func ejecutar() error {
 		return err
 	}
 
-	servicio, err := mid.NuevoServicio(clienteRutas, clienteReputacion, mid.Opciones{
-		RadioM:       numeroPositivo("RADIO_M", mid.RadioDefectoM),
-		Concurrencia: enteroPositivo("REPUTACION_CONCURRENCIA", mid.ConcurrenciaDefecto),
+	servicio, err := app.NuevoServicio(clienteRutas, clienteReputacion, app.Opciones{
+		RadioM:       numeroPositivo("RADIO_M", app.RadioDefectoM),
+		Concurrencia: enteroPositivo("REPUTACION_CONCURRENCIA", app.ConcurrenciaDefecto),
 	})
 	if err != nil {
 		return err
 	}
-	proveedor, err := clients.NuevoClienteORS(
+	proveedorORS, err := clients.NuevoClienteORS(
 		variable("ORS_URL", "https://api.openrouteservice.org"),
 		os.Getenv("ORS_API_KEY"), variable("ORS_PROFILE", "driving-car"),
 		milisegundos("ORS_TIMEOUT_MS", 4000), time.Duration(enteroPositivo("ORS_CACHE_TTL_S", 3600))*time.Second,
@@ -62,7 +62,11 @@ func ejecutar() error {
 	if err != nil {
 		return err
 	}
-	return httpapi.ServirMID(ctx, servicio, proveedor)
+	generador, err := app.NuevoGeneradorTrazado(proveedorORS)
+	if err != nil {
+		return err
+	}
+	return httpapi.ServirMID(ctx, servicio, generador)
 }
 
 func variable(nombre, defecto string) string {

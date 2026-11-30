@@ -1,4 +1,4 @@
-package clients
+package rutascrud
 
 import (
 	"context"
@@ -13,33 +13,32 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
-func rutaDePrueba(id, conductor string) rutas.Ruta {
-	return rutas.Ruta{
+func rutaJSONDePrueba(id, conductor string) rutaJSON {
+	return rutaJSON{
 		ID:          id,
 		ConductorID: conductor,
-		Origen: rutas.Lugar{
+		Origen: lugarJSON{
 			Nombre: "Chapinero",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0645, 4.6486}},
+			Punto:  puntoJSON{Type: "Point", Coordinates: []float64{-74.0645, 4.6486}},
 		},
-		Destino: rutas.Lugar{
+		Destino: lugarJSON{
 			Nombre: "Universidad",
-			Punto:  rutas.Punto{Type: rutas.TipoPunto, Coordinates: []float64{-74.0415, 4.7012}},
+			Punto:  puntoJSON{Type: "Point", Coordinates: []float64{-74.0415, 4.7012}},
 		},
-		Trazado: rutas.LineString{
-			Type: rutas.TipoLineString,
-			Coordinates: [][]float64{
-				{-74.0645, 4.6486},
-				{-74.0415, 4.7012},
-			},
+		Trazado: trazadoJSON{
+			Type:        "LineString",
+			Coordinates: [][]float64{{-74.0645, 4.6486}, {-74.0415, 4.7012}},
 		},
 		Salida:           time.Date(2030, 1, 15, 6, 30, 0, 0, time.UTC),
 		CuposTotales:     3,
 		CuposDisponibles: 2,
 		PrecioTotal:      12000,
-		Estado:           rutas.Abierta,
+		Estado:           "abierta",
 	}
 }
 
@@ -67,11 +66,12 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 		if acepta := r.Header.Get("Accept"); acepta != "application/json" {
 			t.Errorf("Accept = %q", acepta)
 		}
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{
-			Items:  []rutas.Ruta{rutaDePrueba("ruta-uno", "usr-12")},
-			Total:  1,
-			Limit:  100,
-			Offset: 20,
+		itemsJSON := []rutaJSON{rutaJSONDePrueba("ruta-uno", "usr-12")}
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  itemsJSON,
+			"total":  1,
+			"limit":  100,
+			"offset": 20,
 		})
 	}))
 	defer servidor.Close()
@@ -83,10 +83,10 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 
 	desde := time.Date(2030, 1, 15, 6, 0, 0, 0, time.UTC)
 	hasta := time.Date(2030, 1, 15, 9, 0, 0, 0, time.UTC)
-	ctx := ConRequestID(context.Background(), "req-7")
-	pagina, err := cliente.ListarRutas(ctx, FiltrosRutas{
+	ctx := context.WithValue(context.Background(), "request-id", "req-7")
+	pagina, err := cliente.ListarRutas(ctx, app.FiltroRutas{
 		ConductorID: "usr-12",
-		Estado:      string(rutas.Abierta),
+		Estado:      domain.Abierta,
 		Desde:       &desde,
 		Hasta:       &hasta,
 		Limit:       100,
@@ -130,7 +130,12 @@ func TestListarRutasSinCredencialesNoEnviaCabeceras(t *testing.T) {
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secreto = r.Header.Get("X-Cluster-Secret")
 		autorizacion = r.Header.Get("Authorization")
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{Items: []rutas.Ruta{}, Total: 0, Limit: 20, Offset: 0})
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  []rutaJSON{},
+			"total":  0,
+			"limit":  20,
+			"offset": 0,
+		})
 	}))
 	defer servidor.Close()
 
@@ -138,7 +143,7 @@ func TestListarRutasSinCredencialesNoEnviaCabeceras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarRutas(context.Background(), FiltrosRutas{}); err != nil {
+	if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); err != nil {
 		t.Fatalf("listar: %v", err)
 	}
 	if secreto != "" {
@@ -156,12 +161,12 @@ func TestListarRutasErroresTipados(t *testing.T) {
 		cuerpo   string
 		esperado error
 	}{
-		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, ErrNoDisponible},
-		{"servicio no disponible", http.StatusServiceUnavailable, ``, ErrNoDisponible},
-		{"petición inválida inesperada", http.StatusBadRequest, `{"codigo":"solicitud_invalida"}`, ErrRespuestaInesperada},
-		{"recurso inesperado", http.StatusNotFound, `{"codigo":"no_encontrada"}`, ErrRespuestaInesperada},
-		{"JSON inválido", http.StatusOK, `{"items":`, ErrNoDisponible},
-		{"página negativa", http.StatusOK, `{"items":[],"total":-1,"limit":20,"offset":0}`, ErrNoDisponible},
+		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, gateway.ErrNoDisponible},
+		{"servicio no disponible", http.StatusServiceUnavailable, ``, gateway.ErrNoDisponible},
+		{"petición inválida inesperada", http.StatusBadRequest, `{"codigo":"solicitud_invalida"}`, gateway.ErrRespuestaInvalida},
+		{"recurso inesperado", http.StatusNotFound, `{"codigo":"no_encontrada"}`, gateway.ErrRespuestaInvalida},
+		{"JSON inválido", http.StatusOK, `{"items":`, gateway.ErrRespuestaInvalida},
+		{"página negativa", http.StatusOK, `{"items":[],"total":-1,"limit":20,"offset":0}`, gateway.ErrNoDisponible},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nombre, func(t *testing.T) {
@@ -176,7 +181,7 @@ func TestListarRutasErroresTipados(t *testing.T) {
 			if err != nil {
 				t.Fatalf("construir el cliente: %v", err)
 			}
-			_, err = cliente.ListarRutas(context.Background(), FiltrosRutas{})
+			_, err = cliente.ListarRutas(context.Background(), app.FiltroRutas{})
 			if !errors.Is(err, caso.esperado) {
 				t.Fatalf("error = %v, se esperaba %v", err, caso.esperado)
 			}
@@ -196,8 +201,8 @@ func TestListarRutasRespetaElPlazo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarRutas(context.Background(), FiltrosRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
 }
 
@@ -215,19 +220,24 @@ func TestListarTodasPaginaHastaCubrirTotal(t *testing.T) {
 		offsets = append(offsets, desplazamiento)
 		mutex.Unlock()
 
-		items := []rutas.Ruta{}
+		items := []rutaJSON{}
 		switch desplazamiento {
 		case "0", "":
 			for indice := 0; indice < 100; indice++ {
-				items = append(items, rutaDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
+				items = append(items, rutaJSONDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
 			}
 		case "100":
 			for indice := 0; indice < 50; indice++ {
-				items = append(items, rutaDePrueba(fmt.Sprintf("ruta-resto-%03d", indice), "usr-12"))
+				items = append(items, rutaJSONDePrueba(fmt.Sprintf("ruta-resto-%03d", indice), "usr-12"))
 			}
 		}
 		offsetRespuesta, _ := strconv.Atoi(desplazamiento)
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{Items: items, Total: 150, Limit: 100, Offset: offsetRespuesta})
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  items,
+			"total":  150,
+			"limit":  100,
+			"offset": offsetRespuesta,
+		})
 	}))
 	defer servidor.Close()
 
@@ -235,7 +245,7 @@ func TestListarTodasPaginaHastaCubrirTotal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	todas, err := cliente.ListarTodas(context.Background(), FiltrosRutas{Estado: "abierta"})
+	todas, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{Estado: domain.Abierta})
 	if err != nil {
 		t.Fatalf("listar todas: %v", err)
 	}
@@ -263,11 +273,16 @@ func TestListarTodasFallaAlSuperarElTopeDePaginas(t *testing.T) {
 		atomic.AddInt32(&peticiones, 1)
 		desplazamiento := r.URL.Query().Get("offset")
 		offsetRespuesta, _ := strconv.Atoi(desplazamiento)
-		items := make([]rutas.Ruta, 100)
+		items := make([]rutaJSON, 100)
 		for indice := range items {
-			items[indice] = rutaDePrueba(fmt.Sprintf("ruta-%05d", offsetRespuesta+indice), "usr-12")
+			items[indice] = rutaJSONDePrueba(fmt.Sprintf("ruta-%05d", offsetRespuesta+indice), "usr-12")
 		}
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{Items: items, Total: 1000000, Limit: 100, Offset: offsetRespuesta})
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  items,
+			"total":  1000000,
+			"limit":  100,
+			"offset": offsetRespuesta,
+		})
 	}))
 	defer servidor.Close()
 
@@ -275,18 +290,18 @@ func TestListarTodasFallaAlSuperarElTopeDePaginas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarTodas(context.Background(), FiltrosRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
-	if peticiones != MaximoPaginas {
-		t.Fatalf("peticiones = %d, se esperaban %d", peticiones, MaximoPaginas)
+	if peticiones != 100 {
+		t.Fatalf("peticiones = %d, se esperaban 100", peticiones)
 	}
 }
 
 func TestListarRutasValidaLaFormaDeLaPagina(t *testing.T) {
-	itemsDosRutas, err := json.Marshal([]rutas.Ruta{
-		rutaDePrueba("ruta-a", "usr-12"),
-		rutaDePrueba("ruta-b", "usr-12"),
+	itemsDosRutas, err := json.Marshal([]rutaJSON{
+		rutaJSONDePrueba("ruta-a", "usr-12"),
+		rutaJSONDePrueba("ruta-b", "usr-12"),
 	})
 	if err != nil {
 		t.Fatalf("serializar las rutas: %v", err)
@@ -316,8 +331,8 @@ func TestListarRutasValidaLaFormaDeLaPagina(t *testing.T) {
 			if err != nil {
 				t.Fatalf("construir el cliente: %v", err)
 			}
-			if _, err := cliente.ListarRutas(context.Background(), FiltrosRutas{}); !errors.Is(err, ErrNoDisponible) {
-				t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+			if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+				t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 			}
 		})
 	}
@@ -334,7 +349,7 @@ func TestListarRutasAceptaPaginaVaciaValida(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	pagina, err := cliente.ListarRutas(context.Background(), FiltrosRutas{})
+	pagina, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{})
 	if err != nil {
 		t.Fatalf("listar: %v", err)
 	}
@@ -349,13 +364,18 @@ func TestListarTodasFallaConPaginaVaciaPendiente(t *testing.T) {
 		atomic.AddInt32(&peticiones, 1)
 		desplazamiento := r.URL.Query().Get("offset")
 		offsetRespuesta, _ := strconv.Atoi(desplazamiento)
-		items := []rutas.Ruta{}
+		items := []rutaJSON{}
 		if offsetRespuesta == 0 {
 			for indice := 0; indice < 100; indice++ {
-				items = append(items, rutaDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
+				items = append(items, rutaJSONDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
 			}
 		}
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{Items: items, Total: 150, Limit: 100, Offset: offsetRespuesta})
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  items,
+			"total":  150,
+			"limit":  100,
+			"offset": offsetRespuesta,
+		})
 	}))
 	defer servidor.Close()
 
@@ -363,8 +383,8 @@ func TestListarTodasFallaConPaginaVaciaPendiente(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarTodas(context.Background(), FiltrosRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
 	if peticiones != 2 {
 		t.Fatalf("peticiones = %d, se esperaban 2", peticiones)
@@ -375,18 +395,23 @@ func TestListarTodasDeduplicaPorID(t *testing.T) {
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		desplazamiento := r.URL.Query().Get("offset")
 		offsetRespuesta, _ := strconv.Atoi(desplazamiento)
-		items := []rutas.Ruta{}
+		items := []rutaJSON{}
 		if offsetRespuesta == 0 {
 			for indice := 0; indice < 100; indice++ {
-				items = append(items, rutaDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
+				items = append(items, rutaJSONDePrueba(fmt.Sprintf("ruta-%03d", indice), "usr-12"))
 			}
 		} else {
 			// Una ruta repetida de la página anterior y una nueva.
 			items = append(items,
-				rutaDePrueba("ruta-099", "usr-12"),
-				rutaDePrueba("ruta-100", "usr-12"))
+				rutaJSONDePrueba("ruta-099", "usr-12"),
+				rutaJSONDePrueba("ruta-100", "usr-12"))
 		}
-		escribirJSON(t, w, http.StatusOK, PaginaRutas{Items: items, Total: 101, Limit: 100, Offset: offsetRespuesta})
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items":  items,
+			"total":  101,
+			"limit":  100,
+			"offset": offsetRespuesta,
+		})
 	}))
 	defer servidor.Close()
 
@@ -394,7 +419,7 @@ func TestListarTodasDeduplicaPorID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	todas, err := cliente.ListarTodas(context.Background(), FiltrosRutas{})
+	todas, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{})
 	if err != nil {
 		t.Fatalf("listar todas: %v", err)
 	}

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
 func TestMIDGeneracionValidaEntradaYMapeaProveedor(t *testing.T) {
 	var llamadas int
-	proveedor := generadorFalso{generar: func(context.Context, rutas.Punto, rutas.Punto) (rutas.LineString, error) {
+	proveedor := generadorFalso{generar: func(context.Context, domain.Punto, domain.Punto) (domain.Trazado, error) {
 		llamadas++
-		return rutas.LineString{}, errors.New("falló")
+		return nil, errors.New("falló")
 	}}
 	manejador := RouterMID(nil, proveedor)
 	for _, caso := range []struct {
@@ -39,9 +39,9 @@ func TestMIDGeneracionValidaEntradaYMapeaProveedor(t *testing.T) {
 }
 
 type generadorFalso struct {
-	generar func(context.Context, rutas.Punto, rutas.Punto) (rutas.LineString, error)
+	generar func(context.Context, domain.Punto, domain.Punto) (domain.Trazado, error)
 }
 
-func (g generadorFalso) Generar(ctx context.Context, o, d rutas.Punto) (rutas.LineString, error) {
+func (g generadorFalso) Generar(ctx context.Context, o, d domain.Punto) (domain.Trazado, error) {
 	return g.generar(ctx, o, d)
 }

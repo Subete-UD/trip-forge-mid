@@ -1,13 +1,9 @@
-package mid
+package app
 
 import (
 	"context"
 	"errors"
 	"sort"
-
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 // Panel consulta primero el perfil, luego todas las rutas del conductor y
@@ -16,13 +12,13 @@ import (
 func (s *Servicio) Panel(ctx context.Context, conductorID string) (Panel, error) {
 	reputacion, err := s.reputacion.Puntaje(ctx, conductorID)
 	if err != nil {
-		if errors.Is(err, clients.ErrPerfilNoEncontrado) {
+		if errors.Is(err, ErrPerfilNoEncontrado) {
 			return Panel{}, ErrConductorNoEncontrado
 		}
 		return Panel{}, &ErrorDependencia{Servicio: ServicioReputacion, Err: err}
 	}
 
-	encontradas, err := s.rutas.ListarTodas(ctx, clients.FiltrosRutas{ConductorID: conductorID})
+	encontradas, err := s.rutas.ListarTodas(ctx, FiltroRutas{ConductorID: conductorID})
 	if err != nil {
 		return Panel{}, &ErrorDependencia{Servicio: ServicioRutas, Err: err}
 	}
@@ -48,7 +44,7 @@ func (s *Servicio) Panel(ctx context.Context, conductorID string) (Panel, error)
 			continue
 		}
 		vistos[ruta.ID] = struct{}{}
-		ocupados := ruta.CuposTotales - ruta.CuposDisponibles
+		ocupados := ruta.Ocupados()
 		if ocupados < 0 {
 			ocupados = 0
 		}
@@ -67,25 +63,4 @@ func (s *Servicio) Panel(ctx context.Context, conductorID string) (Panel, error)
 		TotalCalificaciones: reputacion.TotalCalificaciones,
 		Rutas:               rutasConOcupacion,
 	}, nil
-}
-
-// puntosDelTrazado convierte las coordenadas GeoJSON [longitud, latitud] del
-// contrato en puntos validados. Una ruta con un trazado inválido se descarta,
-// nunca se proyecta con datos parciales.
-func puntosDelTrazado(trazado rutas.LineString) ([]domain.Punto, error) {
-	if trazado.Type != rutas.TipoLineString || len(trazado.Coordinates) < 2 {
-		return nil, domain.ErrTrazadoInvalido
-	}
-	puntos := make([]domain.Punto, 0, len(trazado.Coordinates))
-	for _, posicion := range trazado.Coordinates {
-		if len(posicion) != 2 {
-			return nil, domain.ErrTrazadoInvalido
-		}
-		punto, err := domain.NuevoPunto(posicion[1], posicion[0])
-		if err != nil {
-			return nil, domain.ErrTrazadoInvalido
-		}
-		puntos = append(puntos, punto)
-	}
-	return puntos, nil
 }

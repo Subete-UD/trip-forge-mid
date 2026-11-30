@@ -9,46 +9,46 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/mid"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 // leerBusqueda valida los parámetros obligatorios de GET /rutas/compatibles.
 // Todos los errores son de validación para que el transporte responda 400 con
 // detalle.campo.
-func leerBusqueda(r *http.Request) (mid.Busqueda, error) {
+func leerBusqueda(r *http.Request) (app.Busqueda, error) {
 	valores := r.URL.Query()
 
 	origenLat, err := numeroObligatorio(valores, "origenLat", -90, 90)
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	origenLng, err := numeroObligatorio(valores, "origenLng", -180, 180)
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	destinoLat, err := numeroObligatorio(valores, "destinoLat", -90, 90)
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	destinoLng, err := numeroObligatorio(valores, "destinoLng", -180, 180)
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	desde, err := fechaObligatoria(valores, "desde")
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	hasta, err := fechaObligatoria(valores, "hasta")
 	if err != nil {
-		return mid.Busqueda{}, err
+		return app.Busqueda{}, err
 	}
 	if !hasta.After(desde) {
-		return mid.Busqueda{}, &rutas.ErrorValidacion{Campo: "hasta", Motivo: "debe ser posterior a desde"}
+		return app.Busqueda{}, &rutas.ErrorValidacion{Campo: "hasta", Motivo: "debe ser posterior a desde"}
 	}
 
-	return mid.Busqueda{
+	return app.Busqueda{
 		Origen:  domain.Punto{Latitud: origenLat, Longitud: origenLng},
 		Destino: domain.Punto{Latitud: destinoLat, Longitud: destinoLng},
 		Desde:   desde,
