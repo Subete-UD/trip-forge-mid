@@ -3,7 +3,7 @@
 //
 // No habla con MongoDB: obtiene rutas del CRUD y reputación de Pasajeros y
 // reputación mediante las interfaces BuscadorRutas y ConsultorReputacion. La
-// geometría y el orden viven en internal/matching, de modo que las reglas se
+// geometría y el orden viven en internal/domain, de modo que las reglas se
 // prueban con dobles sin HTTP.
 package mid
 
@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
@@ -65,7 +65,7 @@ type BuscadorRutas interface {
 
 // ConsultorReputacion devuelve el puntaje y la insignia de un conductor.
 type ConsultorReputacion interface {
-	Puntaje(ctx context.Context, conductorID string) (clients.Reputacion, error)
+	Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error)
 }
 
 // Opciones configura el radio y la concurrencia del servicio. Los ceros usan
@@ -77,20 +77,20 @@ type Opciones struct {
 
 // Busqueda es la entrada ya validada de GET /rutas/compatibles.
 type Busqueda struct {
-	Origen  matching.Punto
-	Destino matching.Punto
+	Origen  domain.Punto
+	Destino domain.Punto
 	Desde   time.Time
 	Hasta   time.Time
 }
 
 // Coincidencia es un item de la búsqueda. Reproduce el contrato del MID.
 type Coincidencia struct {
-	Ruta              rutas.Ruta        `json:"ruta"`
-	DistanciaOrigenM  float64           `json:"distanciaOrigenM"`
-	DistanciaDestinoM float64           `json:"distanciaDestinoM"`
-	Puntaje           float64           `json:"puntaje"`
-	PuntajeConductor  float64           `json:"puntajeConductor"`
-	Insignia          matching.Insignia `json:"insignia"`
+	Ruta              rutas.Ruta      `json:"ruta"`
+	DistanciaOrigenM  float64         `json:"distanciaOrigenM"`
+	DistanciaDestinoM float64         `json:"distanciaDestinoM"`
+	Puntaje           float64         `json:"puntaje"`
+	PuntajeConductor  float64         `json:"puntajeConductor"`
+	Insignia          domain.Insignia `json:"insignia"`
 }
 
 // ResultadoBusqueda es la respuesta completa de GET /rutas/compatibles.
@@ -110,7 +110,7 @@ type RutaConOcupacion struct {
 type Panel struct {
 	ConductorID         string             `json:"conductorId"`
 	Puntaje             float64            `json:"puntaje"`
-	Insignia            matching.Insignia  `json:"insignia"`
+	Insignia            domain.Insignia    `json:"insignia"`
 	ViajesCompletados   *int               `json:"viajesCompletados,omitempty"`
 	TasaCancelacion     *float64           `json:"tasaCancelacion,omitempty"`
 	TotalCalificaciones *int               `json:"totalCalificaciones,omitempty"`
@@ -199,7 +199,7 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 				ruta.ID, clients.RequestIDDe(ctx))
 			continue
 		}
-		evaluacion, compatible, err := matching.Evaluar(busqueda.Origen, busqueda.Destino, trazado, s.radioM)
+		evaluacion, compatible, err := domain.Evaluar(busqueda.Origen, busqueda.Destino, trazado, s.radioM)
 		if err != nil {
 			log.Printf("mid: se descarta la ruta %q en la evaluación geográfica request_id=%q",
 				ruta.ID, clients.RequestIDDe(ctx))
@@ -226,7 +226,7 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 		return ResultadoBusqueda{}, err
 	}
 
-	ordenadas := make([]matching.Candidato, 0, len(candidatas))
+	ordenadas := make([]domain.Candidato, 0, len(candidatas))
 	for _, candidata := range candidatas {
 		reputacion, existe := reputaciones[candidata.ruta.ConductorID]
 		if !existe {
@@ -234,11 +234,11 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 			continue
 		}
 		ordenadas = append(ordenadas,
-			matching.NuevoCandidato(candidata.ruta.ID,
+			domain.NuevoCandidato(candidata.ruta.ID,
 				candidata.distanciaOrigenM, candidata.distanciaDestinoM,
 				reputacion.Puntaje, reputacion.Insignia))
 	}
-	matching.OrdenarCandidatos(ordenadas)
+	domain.OrdenarCandidatos(ordenadas)
 
 	items := make([]Coincidencia, 0, len(ordenadas))
 	for _, candidato := range ordenadas {
@@ -260,9 +260,9 @@ func (s *Servicio) Buscar(ctx context.Context, busqueda Busqueda) (ResultadoBusq
 // consultarReputaciones consulta una vez por conductor con concurrencia
 // acotada. Un 404 omite al conductor; cualquier otro fallo aborta la búsqueda
 // para no devolver un ranking incompleto.
-func (s *Servicio) consultarReputaciones(ctx context.Context, conductores []string) (map[string]clients.Reputacion, error) {
+func (s *Servicio) consultarReputaciones(ctx context.Context, conductores []string) (map[string]domain.Reputacion, error) {
 	type resultado struct {
-		reputacion clients.Reputacion
+		reputacion domain.Reputacion
 	}
 	resultados := make(map[string]resultado, len(conductores))
 
@@ -300,7 +300,7 @@ func (s *Servicio) consultarReputaciones(ctx context.Context, conductores []stri
 	if fallo != nil {
 		return nil, &ErrorDependencia{Servicio: ServicioReputacion, Err: fallo}
 	}
-	salida := make(map[string]clients.Reputacion, len(resultados))
+	salida := make(map[string]domain.Reputacion, len(resultados))
 	for conductor, valor := range resultados {
 		salida[conductor] = valor.reputacion
 	}

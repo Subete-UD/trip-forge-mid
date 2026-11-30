@@ -1,6 +1,7 @@
-// Package matching calcula la geometría y el ranking del MID de rutas.
+// Package domain contiene la geometría, el ranking y los tipos propios del MID
+// de rutas.
 //
-// El paquete no depende de HTTP ni de MongoDB: recibe puntos GeoJSON ya
+// El paquete solo usa la biblioteca estándar: recibe puntos GeoJSON ya
 // decodificados y devuelve distancias en metros, el avance sobre el trazado y
 // el orden de las coincidencias. Esa separación permite probar las reglas de
 // R-HU4 y R-HU5 sin levantar servicios.
@@ -8,7 +9,7 @@
 // Las coordenadas conservan el orden de GeoJSON: [longitud, latitud]. En este
 // paquete Punto expone ambos valores con nombre para evitar el error de
 // integración más frecuente del clúster.
-package matching
+package domain
 
 import (
 	"errors"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 	"github.com/Subete-UD/trip-forge-mid/internal/mid"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
@@ -49,8 +49,8 @@ func leerBusqueda(r *http.Request) (mid.Busqueda, error) {
 	}
 
 	return mid.Busqueda{
-		Origen:  matching.Punto{Latitud: origenLat, Longitud: origenLng},
-		Destino: matching.Punto{Latitud: destinoLat, Longitud: destinoLng},
+		Origen:  domain.Punto{Latitud: origenLat, Longitud: origenLng},
+		Destino: domain.Punto{Latitud: destinoLat, Longitud: destinoLng},
 		Desde:   desde,
 		Hasta:   hasta,
 	}, nil

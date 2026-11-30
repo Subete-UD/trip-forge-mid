@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
 func TestPuntajeConsultaRutaYCabeceras(t *testing.T) {
@@ -48,7 +48,7 @@ func TestPuntajeConsultaRutaYCabeceras(t *testing.T) {
 	if autorizacion := cabeceras.Get("Authorization"); autorizacion != "Bearer token-reputacion" {
 		t.Fatalf("Authorization = %q", autorizacion)
 	}
-	if reputacion.Puntaje != 4.7 || reputacion.Insignia != matching.InsigniaConfiable {
+	if reputacion.Puntaje != 4.7 || reputacion.Insignia != domain.InsigniaConfiable {
 		t.Fatalf("reputación = %+v", reputacion)
 	}
 	if reputacion.ViajesCompletados == nil || *reputacion.ViajesCompletados != 12 {

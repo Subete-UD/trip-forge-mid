@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 	"github.com/Subete-UD/trip-forge-mid/internal/mid"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
@@ -34,24 +34,24 @@ func (f *midRutasFalsas) ListarTodas(_ context.Context, filtros clients.FiltrosR
 
 type midReputacionFalsa struct {
 	mutex        sync.Mutex
-	reputaciones map[string]clients.Reputacion
+	reputaciones map[string]domain.Reputacion
 	errores      map[string]error
 	llamadas     []string
 	requestIDs   []string
 }
 
-func (f *midReputacionFalsa) Puntaje(ctx context.Context, conductorID string) (clients.Reputacion, error) {
+func (f *midReputacionFalsa) Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error) {
 	f.mutex.Lock()
 	f.llamadas = append(f.llamadas, conductorID)
 	f.requestIDs = append(f.requestIDs, clients.RequestIDDe(ctx))
 	f.mutex.Unlock()
 
 	if err := f.errores[conductorID]; err != nil {
-		return clients.Reputacion{}, err
+		return domain.Reputacion{}, err
 	}
 	reputacion, existe := f.reputaciones[conductorID]
 	if !existe {
-		return clients.Reputacion{}, clients.ErrPerfilNoEncontrado
+		return domain.Reputacion{}, clients.ErrPerfilNoEncontrado
 	}
 	return reputacion, nil
 }
@@ -169,8 +169,8 @@ func TestBusquedaRespondeContrato(t *testing.T) {
 	repositorio := &midRutasFalsas{encontradas: []rutas.Ruta{
 		midRutaDePrueba("ruta-uno", "usr-12"),
 	}}
-	reputacion := &midReputacionFalsa{reputaciones: map[string]clients.Reputacion{
-		"usr-12": {Puntaje: 4.7, Insignia: matching.InsigniaConfiable},
+	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
+		"usr-12": {Puntaje: 4.7, Insignia: domain.InsigniaConfiable},
 	}}
 	manejador := RouterMID(midServicioDePrueba(t, repositorio, reputacion))
 
@@ -190,7 +190,7 @@ func TestBusquedaRespondeContrato(t *testing.T) {
 		t.Fatalf("resultado = %+v", resultado)
 	}
 	item := resultado.Items[0]
-	if item.Ruta.ID != "ruta-uno" || item.Insignia != matching.InsigniaConfiable || item.PuntajeConductor != 4.7 {
+	if item.Ruta.ID != "ruta-uno" || item.Insignia != domain.InsigniaConfiable || item.PuntajeConductor != 4.7 {
 		t.Fatalf("item = %+v", item)
 	}
 	if item.DistanciaOrigenM < 0 || item.DistanciaDestinoM < 0 {
@@ -269,10 +269,10 @@ func TestPanelRespondeOcupacion(t *testing.T) {
 	segunda := midRutaDePrueba("ruta-segunda", "usr-12")
 	segunda.CuposDisponibles = 3
 	repositorio := &midRutasFalsas{encontradas: []rutas.Ruta{segunda, primera}}
-	reputacion := &midReputacionFalsa{reputaciones: map[string]clients.Reputacion{
+	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
 		"usr-12": {
 			Puntaje:             4.7,
-			Insignia:            matching.InsigniaConfiable,
+			Insignia:            domain.InsigniaConfiable,
 			ViajesCompletados:   punteroEntero(12),
 			TasaCancelacion:     punteroFlotante(0.05),
 			TotalCalificaciones: punteroEntero(9),
@@ -291,7 +291,7 @@ func TestPanelRespondeOcupacion(t *testing.T) {
 	if err := json.Unmarshal(grabador.Body.Bytes(), &panel); err != nil {
 		t.Fatalf("decodificar: %v (%s)", err, grabador.Body.String())
 	}
-	if panel.ConductorID != "usr-12" || panel.Puntaje != 4.7 || panel.Insignia != matching.InsigniaConfiable {
+	if panel.ConductorID != "usr-12" || panel.Puntaje != 4.7 || panel.Insignia != domain.InsigniaConfiable {
 		t.Fatalf("panel = %+v", panel)
 	}
 	if panel.ViajesCompletados == nil || *panel.ViajesCompletados != 12 {
@@ -355,8 +355,8 @@ func TestPanelRechazaIdentificadorConFormatoInvalido(t *testing.T) {
 
 func TestPanelDependenciaNoDisponible(t *testing.T) {
 	repositorio := &midRutasFalsas{err: clients.ErrNoDisponible}
-	reputacion := &midReputacionFalsa{reputaciones: map[string]clients.Reputacion{
-		"usr-12": {Puntaje: 4, Insignia: matching.InsigniaConfiable},
+	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
+		"usr-12": {Puntaje: 4, Insignia: domain.InsigniaConfiable},
 	}}
 	manejador := RouterMID(midServicioDePrueba(t, repositorio, reputacion))
 
@@ -372,8 +372,8 @@ func TestPanelDependenciaNoDisponible(t *testing.T) {
 
 func TestPanelSinRutasDevuelveListaVacia(t *testing.T) {
 	repositorio := &midRutasFalsas{}
-	reputacion := &midReputacionFalsa{reputaciones: map[string]clients.Reputacion{
-		"usr-50": {Puntaje: 5, Insignia: matching.InsigniaConfiable},
+	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
+		"usr-50": {Puntaje: 5, Insignia: domain.InsigniaConfiable},
 	}}
 	manejador := RouterMID(midServicioDePrueba(t, repositorio, reputacion))
 
@@ -420,8 +420,8 @@ func TestRouterMIDPermiteElPreflightDelVisor(t *testing.T) {
 
 func TestRouterMIDExigeElSecretoDelGateway(t *testing.T) {
 	t.Setenv("GATEWAY_SECRET", "secreto-del-cluster")
-	reputacion := &midReputacionFalsa{reputaciones: map[string]clients.Reputacion{
-		"usr-12": {Puntaje: 4.7, Insignia: matching.InsigniaConfiable},
+	reputacion := &midReputacionFalsa{reputaciones: map[string]domain.Reputacion{
+		"usr-12": {Puntaje: 4.7, Insignia: domain.InsigniaConfiable},
 	}}
 	manejador := RouterMID(midServicioDePrueba(t, &midRutasFalsas{}, reputacion))
 

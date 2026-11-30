@@ -7,19 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
-
-// Reputacion es el estado de confianza de un conductor según Pasajeros y
-// reputación. Los campos opcionales se copian al panel solo si el proveedor los
-// devuelve.
-type Reputacion struct {
-	Puntaje             float64
-	Insignia            matching.Insignia
-	ViajesCompletados   *int
-	TasaCancelacion     *float64
-	TotalCalificaciones *int
-}
 
 // ClienteReputacion consulta GET /perfiles/{id}/puntaje.
 type ClienteReputacion struct {
@@ -51,48 +40,48 @@ type respuestaPuntaje struct {
 // Un 404 se traduce en ErrPerfilNoEncontrado para que el MID omita sus rutas
 // (búsqueda) o responda 404 (panel). Cualquier otro fallo, un JSON inválido o
 // campos fuera del contrato se traducen en ErrNoDisponible.
-func (c *ClienteReputacion) Puntaje(ctx context.Context, conductorID string) (Reputacion, error) {
+func (c *ClienteReputacion) Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error) {
 	// El identificador se inserta como un segmento literal: se valida antes
 	// para no depender de url.PathEscape y evitar la doble codificación de la
 	// URL. Un valor fuera del patrón no se consulta.
 	if !IDConductorValido(conductorID) {
-		return Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", ErrRespuestaInesperada)
+		return domain.Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", ErrRespuestaInesperada)
 	}
 	var respuesta respuestaPuntaje
 	consulta := url.Values{}
 	estado, err := c.base.obtener(ctx, "/perfiles/"+conductorID+"/puntaje", consulta, &respuesta)
 	if err != nil {
-		return Reputacion{}, err
+		return domain.Reputacion{}, err
 	}
 	switch {
 	case estado == 404:
-		return Reputacion{}, fmt.Errorf("%w: %s", ErrPerfilNoEncontrado, conductorID)
+		return domain.Reputacion{}, fmt.Errorf("%w: %s", ErrPerfilNoEncontrado, conductorID)
 	case estado != 200:
-		return Reputacion{}, errorDeEstado("reputación", estado)
+		return domain.Reputacion{}, errorDeEstado("reputación", estado)
 	}
 	return validarPuntaje(respuesta)
 }
 
-func validarPuntaje(respuesta respuestaPuntaje) (Reputacion, error) {
+func validarPuntaje(respuesta respuestaPuntaje) (domain.Reputacion, error) {
 	if respuesta.Puntaje == nil || !enRango(*respuesta.Puntaje, 0, 5) {
-		return Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", ErrNoDisponible)
 	}
-	if respuesta.Insignia == nil || !matching.Insignia(*respuesta.Insignia).Valida() {
-		return Reputacion{}, fmt.Errorf("%w: reputación devolvió una insignia inválida", ErrNoDisponible)
+	if respuesta.Insignia == nil || !domain.Insignia(*respuesta.Insignia).Valida() {
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió una insignia inválida", ErrNoDisponible)
 	}
 	if respuesta.ViajesCompletados != nil && *respuesta.ViajesCompletados < 0 {
-		return Reputacion{}, fmt.Errorf("%w: reputación devolvió viajesCompletados inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió viajesCompletados inválido", ErrNoDisponible)
 	}
 	if respuesta.TotalCalificaciones != nil && *respuesta.TotalCalificaciones < 0 {
-		return Reputacion{}, fmt.Errorf("%w: reputación devolvió totalCalificaciones inválido", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió totalCalificaciones inválido", ErrNoDisponible)
 	}
 	if respuesta.TasaCancelacion != nil &&
 		(!esFinito(*respuesta.TasaCancelacion) || *respuesta.TasaCancelacion < 0 || *respuesta.TasaCancelacion > 1) {
-		return Reputacion{}, fmt.Errorf("%w: reputación devolvió tasaCancelacion inválida", ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió tasaCancelacion inválida", ErrNoDisponible)
 	}
-	return Reputacion{
+	return domain.Reputacion{
 		Puntaje:             *respuesta.Puntaje,
-		Insignia:            matching.Insignia(*respuesta.Insignia),
+		Insignia:            domain.Insignia(*respuesta.Insignia),
 		ViajesCompletados:   respuesta.ViajesCompletados,
 		TasaCancelacion:     respuesta.TasaCancelacion,
 		TotalCalificaciones: respuesta.TotalCalificaciones,
