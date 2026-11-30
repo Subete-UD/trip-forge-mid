@@ -17,6 +17,8 @@ import (
 type Config struct {
 	SecretoGateway string
 	GatewayURL     string
+	// TimeoutToken es el plazo de la petición de token client_credentials al gateway.
+	TimeoutToken time.Duration
 
 	URLRutasCRUD      string
 	TimeoutRutas      time.Duration
@@ -45,6 +47,7 @@ func Cargar() Config {
 	return Config{
 		SecretoGateway:         variable("GATEWAY_SECRET", ""),
 		GatewayURL:             variable("GATEWAY_URL", ""),
+		TimeoutToken:           milisegundos("TOKEN_TIMEOUT_MS", 3000),
 		URLRutasCRUD:           variable("RUTAS_CRUD_URL", "http://127.0.0.1:8081"),
 		TimeoutRutas:           milisegundos("RUTAS_TIMEOUT_MS", 3000),
 		TokenRutas:             variable("RUTAS_TOKEN", ""),
