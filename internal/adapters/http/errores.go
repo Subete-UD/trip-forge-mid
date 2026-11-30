@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 const (
@@ -35,7 +33,7 @@ func responderJSON(w http.ResponseWriter, estado int, cuerpo any) {
 	}
 }
 
-func mensajeDeValidacion(err *rutas.ErrorValidacion) string {
+func mensajeDeValidacion(err *ErrorValidacion) string {
 	if err.Campo == "" {
 		return err.Motivo
 	}

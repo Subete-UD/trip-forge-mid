@@ -7,12 +7,11 @@ import (
 
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 type solicitudTrazado struct {
-	Origen  rutas.Punto `json:"origen"`
-	Destino rutas.Punto `json:"destino"`
+	Origen  Punto `json:"origen"`
+	Destino Punto `json:"destino"`
 }
 
 func generarTrazado(generador *app.GeneradorTrazado) http.HandlerFunc {
@@ -22,11 +21,11 @@ func generarTrazado(generador *app.GeneradorTrazado) http.HandlerFunc {
 			responderErrorMID(w, r, err, "")
 			return
 		}
-		if err := rutas.ValidarPunto("origen", solicitud.Origen); err != nil {
+		if err := ValidarPunto("origen", solicitud.Origen); err != nil {
 			responderErrorMID(w, r, err, "")
 			return
 		}
-		if err := rutas.ValidarPunto("destino", solicitud.Destino); err != nil {
+		if err := ValidarPunto("destino", solicitud.Destino); err != nil {
 			responderErrorMID(w, r, err, "")
 			return
 		}

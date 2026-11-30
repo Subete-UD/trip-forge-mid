@@ -5,11 +5,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -33,23 +31,15 @@ func buscarRutasCompatibles(servicio *app.Servicio) http.HandlerFunc {
 	}
 }
 
-func idConductorValido(id string) bool {
-	if id == "" {
-		return false
-	}
-	matched, _ := regexp.MatchString(`^[A-Za-z0-9_-]{1,128}$`, id)
-	return matched
-}
-
 func panelConductor(servicio *app.Servicio) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		conductorID := strings.TrimSpace(chi.URLParam(r, "id"))
 		if conductorID == "" {
-			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "es obligatorio"}, "")
+			responderErrorMID(w, r, &ErrorValidacion{Campo: "id", Motivo: "es obligatorio"}, "")
 			return
 		}
-		if !idConductorValido(conductorID) {
-			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "tiene un formato inválido"}, "")
+		if !IDConductorValido(conductorID) {
+			responderErrorMID(w, r, &ErrorValidacion{Campo: "id", Motivo: "tiene un formato inválido"}, "")
 			return
 		}
 		panel, err := servicio.Panel(contextoDependencias(r), conductorID)
@@ -90,7 +80,7 @@ func responderErrorMID(w http.ResponseWriter, r *http.Request, err error, conduc
 }
 
 func mapearErrorMID(err error, conductorID string) (int, errorRespuesta) {
-	var validacion *rutas.ErrorValidacion
+	var validacion *ErrorValidacion
 	if errors.As(err, &validacion) {
 		detalle := map[string]any{}
 		if validacion.Campo != "" {
