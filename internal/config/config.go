@@ -16,14 +16,19 @@ import (
 // Config reúne todo lo que el proceso necesita del entorno.
 type Config struct {
 	SecretoGateway string
+	GatewayURL     string
 
-	URLRutasCRUD string
-	TimeoutRutas time.Duration
-	TokenRutas   string
+	URLRutasCRUD      string
+	TimeoutRutas      time.Duration
+	TokenRutas        string
+	ClientIDRutas     string
+	ClientSecretRutas string
 
-	URLReputacion     string
-	TimeoutReputacion time.Duration
-	TokenReputacion   string
+	URLReputacion          string
+	TimeoutReputacion      time.Duration
+	TokenReputacion        string
+	ClientIDReputacion     string
+	ClientSecretReputacion string
 
 	URLORS     string
 	ClaveORS   string
@@ -38,18 +43,23 @@ type Config struct {
 // Cargar lee el entorno y devuelve la configuración efectiva.
 func Cargar() Config {
 	return Config{
-		SecretoGateway:    variable("GATEWAY_SECRET", ""),
-		URLRutasCRUD:      variable("RUTAS_CRUD_URL", "http://127.0.0.1:8081"),
-		TimeoutRutas:      milisegundos("RUTAS_TIMEOUT_MS", 3000),
-		TokenRutas:        variable("RUTAS_TOKEN", ""),
-		URLReputacion:     variable("REPUTACION_URL", "http://127.0.0.1:8083"),
-		TimeoutReputacion: milisegundos("REPUTACION_TIMEOUT_MS", 2000),
-		TokenReputacion:   variable("REPUTACION_TOKEN", ""),
-		URLORS:            variable("ORS_URL", "https://api.openrouteservice.org"),
-		ClaveORS:          os.Getenv("ORS_API_KEY"),
-		PerfilORS:         variable("ORS_PROFILE", "driving-car"),
-		TimeoutORS:        milisegundos("ORS_TIMEOUT_MS", 4000),
-		CacheORS:          time.Duration(enteroPositivo("ORS_CACHE_TTL_S", 3600)) * time.Second,
+		SecretoGateway:         variable("GATEWAY_SECRET", ""),
+		GatewayURL:             variable("GATEWAY_URL", ""),
+		URLRutasCRUD:           variable("RUTAS_CRUD_URL", "http://127.0.0.1:8081"),
+		TimeoutRutas:           milisegundos("RUTAS_TIMEOUT_MS", 3000),
+		TokenRutas:             variable("RUTAS_TOKEN", ""),
+		ClientIDRutas:          variable("RUTAS_CLIENT_ID", ""),
+		ClientSecretRutas:      variable("RUTAS_CLIENT_SECRET", ""),
+		URLReputacion:          variable("REPUTACION_URL", "http://127.0.0.1:8083"),
+		TimeoutReputacion:      milisegundos("REPUTACION_TIMEOUT_MS", 2000),
+		TokenReputacion:        variable("REPUTACION_TOKEN", ""),
+		ClientIDReputacion:     variable("REPUTACION_CLIENT_ID", ""),
+		ClientSecretReputacion: variable("REPUTACION_CLIENT_SECRET", ""),
+		URLORS:                 variable("ORS_URL", "https://api.openrouteservice.org"),
+		ClaveORS:               os.Getenv("ORS_API_KEY"),
+		PerfilORS:              variable("ORS_PROFILE", "driving-car"),
+		TimeoutORS:             milisegundos("ORS_TIMEOUT_MS", 4000),
+		CacheORS:               time.Duration(enteroPositivo("ORS_CACHE_TTL_S", 3600)) * time.Second,
 		// Los defectos replican app.RadioDefectoM y app.ConcurrenciaDefecto
 		// para no acoplar config con la capa de aplicación.
 		RadioM:       numeroPositivo("RADIO_M", 800),

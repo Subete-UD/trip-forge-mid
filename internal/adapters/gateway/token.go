@@ -33,6 +33,7 @@ type ProveedorToken struct {
 	clientID     string
 	clientSecret string
 	plazo        time.Duration
+	alcances     []string
 	http         *http.Client
 
 	mu     sync.Mutex
@@ -44,7 +45,7 @@ type ProveedorToken struct {
 // NuevoProveedorToken construye el proveedor apuntando a {gatewayURL}/token.
 // La ruta es provisional y debe confirmarse con el líder del gateway. plazo
 // limita cada petición al endpoint de token.
-func NuevoProveedorToken(gatewayURL, clientID, clientSecret string, plazo time.Duration) (*ProveedorToken, error) {
+func NuevoProveedorToken(gatewayURL, clientID, clientSecret string, plazo time.Duration, alcances ...string) (*ProveedorToken, error) {
 	base, err := url.Parse(strings.TrimSpace(gatewayURL))
 	if err != nil || base == nil || base.Scheme == "" || base.Host == "" {
 		return nil, errors.New("token: la URL del gateway es inválida")
@@ -63,6 +64,7 @@ func NuevoProveedorToken(gatewayURL, clientID, clientSecret string, plazo time.D
 		clientID:     strings.TrimSpace(clientID),
 		clientSecret: strings.TrimSpace(clientSecret),
 		plazo:        plazo,
+		alcances:     alcances,
 		http: &http.Client{
 			Timeout: plazo,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -120,6 +122,9 @@ func (p *ProveedorToken) pedir(ctx context.Context) (string, error) {
 		"grant_type":    {"client_credentials"},
 		"client_id":     {p.clientID},
 		"client_secret": {p.clientSecret},
+	}
+	if len(p.alcances) > 0 {
+		cuerpo.Set("scope", strings.Join(p.alcances, " "))
 	}
 	peticion, err := http.NewRequestWithContext(ctx, http.MethodPost, p.url, strings.NewReader(cuerpo.Encode()))
 	if err != nil {

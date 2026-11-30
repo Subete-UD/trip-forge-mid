@@ -39,6 +39,20 @@ Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-for
 | `RADIO_M` | Radio de cercanía en metros |
 | `ORS_URL`, `ORS_API_KEY` | openrouteservice (sin clave, solo falla la generación de trazados) |
 | `GATEWAY_SECRET` | Valor esperado en `X-Cluster-Secret` |
+| `GATEWAY_URL`, `RUTAS_CLIENT_ID`, `RUTAS_CLIENT_SECRET`, `REPUTACION_CLIENT_ID`, `REPUTACION_CLIENT_SECRET` | Llamadas por el gateway con `client_credentials` |
+
+## Alcances del gateway
+
+Con `GATEWAY_URL` y las credenciales de cliente definidas, el MID pide un token al gateway (`POST {GATEWAY_URL}/token`) por cada dependencia y lo renueva una sola vez ante un 401. `RUTAS_CRUD_URL` y `REPUTACION_URL` deben apuntar al gateway en ese modo; sin credenciales se usan los tokens estáticos `RUTAS_TOKEN`/`REPUTACION_TOKEN`.
+
+Alcances que el MID solicita (los mínimos por operación):
+
+| Dependencia | Alcance | Operación que lo usa |
+| --- | --- | --- |
+| CRUD de rutas | `rutas:leer` | `GET /rutas` (búsqueda y panel) |
+| Pasajeros y reputación | `perfiles:leer` | `GET /perfiles/{id}/puntaje` |
+
+**Acuerdo pendiente con el líder del gateway:** la tabla de alcances vigente solo asigna `rutas:leer` al MID de Reservas, pero el MID de Rutas también lee el CRUD. Se solicita que el gateway otorgue `rutas:leer` al client ID del MID de Rutas; queda registrado aquí hasta que el acuerdo se cierre por escrito con el equipo del gateway.
 
 ## Equipo
 

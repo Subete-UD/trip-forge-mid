@@ -230,3 +230,28 @@ func TestProveedorTokenValidaConfiguracion(t *testing.T) {
 		})
 	}
 }
+
+func TestProveedorTokenEnviaAlcances(t *testing.T) {
+	var alcance string
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			alcance = r.FormValue("scope")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"Bearer","expires_in":3600}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer servidor.Close()
+
+	proveedor, err := NuevoProveedorToken(servidor.URL, "mid-rutas", "secreto", time.Second, "rutas:leer", "perfiles:leer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proveedor.Token(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if alcance != "rutas:leer perfiles:leer" {
+		t.Fatalf("scope = %q", alcance)
+	}
+}
