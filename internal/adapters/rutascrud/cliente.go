@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/url"
 	"strconv"
 	"time"
@@ -66,10 +67,10 @@ func (c *ClienteRutas) ListarRutas(ctx context.Context, filtros app.FiltroRutas)
 	if estado != 200 {
 		return PaginaRutas{}, fmt.Errorf("%w: rutas-crud respondió %d", gateway.ErrNoDisponible, estado)
 	}
-	return interpretarPagina(cruda, filtros.Offset)
+	return interpretarPagina(ctx, cruda, filtros.Offset)
 }
 
-func interpretarPagina(cruda paginaCruda, offsetSolicitado int) (PaginaRutas, error) {
+func interpretarPagina(ctx context.Context, cruda paginaCruda, offsetSolicitado int) (PaginaRutas, error) {
 	if len(cruda.Items) == 0 || string(cruda.Items) == "null" {
 		return PaginaRutas{}, paginaInvalida("falta items")
 	}
@@ -100,6 +101,8 @@ func interpretarPagina(cruda paginaCruda, offsetSolicitado int) (PaginaRutas, er
 	for _, crudo := range crudos {
 		ruta, err := aDominio(crudo)
 		if err != nil {
+			// La búsqueda sigue con las demás rutas, pero el descarte no puede ser silencioso.
+			log.Printf("mid: se descarta la ruta %q: trazado inválido (%v) request_id=%q", crudo.ID, err, app.RequestIDDe(ctx))
 			continue
 		}
 		items = append(items, ruta)
