@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -150,7 +151,10 @@ func TestPuntajeNoDobleCodificaElID(t *testing.T) {
 	}
 }
 
-func TestPuntajeRechazaIdentificadorInvalido(t *testing.T) {
+// Un conductorId con caracteres fuera del patrón no puede existir en reputación: se trata como
+// un perfil no encontrado y no se consulta, de modo que la búsqueda omite esa ruta en vez de
+// responder 503 a todas.
+func TestPuntajeConIdentificadorInvalidoEsPerfilNoEncontradoSinConsultar(t *testing.T) {
 	var peticiones int32
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&peticiones, 1)
@@ -163,9 +167,9 @@ func TestPuntajeRechazaIdentificadorInvalido(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	for _, id := range []string{"a/b", "usr 12", "../usr-12", ""} {
-		if _, err := cliente.Puntaje(context.Background(), id); !errors.Is(err, gateway.ErrRespuestaInvalida) {
-			t.Fatalf("Puntaje(%q) = %v, se esperaba gateway.ErrRespuestaInvalida", id, err)
+	for _, id := range []string{"a/b", "usr 12", "../usr-12", "", "usr.01", strings.Repeat("x", 129)} {
+		if _, err := cliente.Puntaje(context.Background(), id); !errors.Is(err, app.ErrPerfilNoEncontrado) {
+			t.Fatalf("Puntaje(%q) = %v, se esperaba app.ErrPerfilNoEncontrado", id, err)
 		}
 	}
 	if peticiones != 0 {

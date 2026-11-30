@@ -79,8 +79,11 @@ func (c *ClienteBase) UsarProveedorToken(proveedor *ProveedorToken) {
 }
 
 // Obtener hace una petición GET con reintento limitado ante errores de red/5xx.
-// Reintenta solo una vez con espera de 100ms, nunca ante 4xx.
+// Reintenta solo una vez con espera de 100ms, nunca ante 4xx. El plazo del cliente es el total
+// de la consulta, reintento incluido, y una solicitud cancelada no espera la pausa.
 func (c *ClienteBase) Obtener(ctx context.Context, ruta string, consulta url.Values, objetivo any) (int, error) {
+	ctx, cancelar := context.WithTimeout(ctx, c.plazo)
+	defer cancelar()
 	intentos := 0
 	for {
 		intentos++
@@ -99,8 +102,12 @@ func (c *ClienteBase) Obtener(ctx context.Context, ruta string, consulta url.Val
 		}
 		// Solo reintenta GET ante errores de red/5xx/timeout, máximo una vez
 		if intentos == 1 && c.esRetrable(estado, err) {
-			time.Sleep(100 * time.Millisecond)
-			continue
+			select {
+			case <-time.After(100 * time.Millisecond):
+				continue
+			case <-ctx.Done():
+				return estado, fmt.Errorf("%w: %s no respondió a tiempo", ErrNoDisponible, c.nombre)
+			}
 		}
 		return estado, err
 	}

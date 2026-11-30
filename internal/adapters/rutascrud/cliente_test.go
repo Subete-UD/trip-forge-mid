@@ -1,13 +1,17 @@
 package rutascrud
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -452,5 +456,39 @@ func TestNuevoClienteRutasValidaConfiguracion(t *testing.T) {
 				t.Fatal("se esperaba un error de configuración")
 			}
 		})
+	}
+}
+
+// Una ruta con trazado inválido se descarta y la búsqueda sigue con las demás, pero el descarte
+// debe quedar en el log con el id de la ruta y de la solicitud para poder investigarlo.
+func TestListarRutasDescartaUnTrazadoInvalidoYLoRegistra(t *testing.T) {
+	invalida := rutaJSONDePrueba("ruta-rota", "usr-12")
+	invalida.Trazado.Coordinates = [][]float64{{-74.06, 4.64}} // un solo punto
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		escribirJSON(t, w, http.StatusOK, map[string]any{
+			"items": []rutaJSON{rutaJSONDePrueba("ruta-buena", "usr-12"), invalida}, "total": 2, "limit": 100, "offset": 0,
+		})
+	}))
+	defer servidor.Close()
+	cliente, err := NuevoClienteRutas(servidor.URL, time.Second, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var registro bytes.Buffer
+	log.SetOutput(&registro)
+	defer log.SetOutput(os.Stderr)
+
+	ctx := app.ConRequestID(context.Background(), "req-traza")
+	pagina, err := cliente.ListarRutas(ctx, app.FiltroRutas{})
+	if err != nil {
+		t.Fatalf("listar: %v", err)
+	}
+	if len(pagina.Items) != 1 || pagina.Items[0].ID != "ruta-buena" {
+		t.Fatalf("items = %+v, se esperaba solo la ruta válida", pagina.Items)
+	}
+	salida := registro.String()
+	if !strings.Contains(salida, "ruta-rota") || !strings.Contains(salida, "trazado") || !strings.Contains(salida, "req-traza") {
+		t.Fatalf("el log no registra el descarte de ruta-rota por trazado inválido: %q", salida)
 	}
 }

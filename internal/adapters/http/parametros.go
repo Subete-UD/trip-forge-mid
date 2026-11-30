@@ -1,15 +1,10 @@
 package httpapi
 
-import "regexp"
+import "github.com/Subete-UD/trip-forge-mid/internal/domain"
 
-// patronIDConductor acepta identificadores que no necesitan codificación en
-// una ruta HTTP. Es deliberadamente estricto: el contrato de perfiles usa
-// identificadores opacos como "usr-12".
-var patronIDConductor = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-
-// IDConductorValido indica si el identificador se puede insertar sin escapar
-// en la ruta de reputación. Evita la doble codificación de la URL y los
-// segmentos inesperados.
+// IDConductorValido indica si el identificador se puede insertar sin escapar en la ruta de
+// reputación. Evita la doble codificación de la URL y los segmentos inesperados. La definición
+// vive en domain para que el cliente de reputación use exactamente la misma.
 func IDConductorValido(id string) bool {
-	return patronIDConductor.MatchString(id)
+	return domain.IDConductorValido(id)
 }
