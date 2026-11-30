@@ -6,7 +6,7 @@ import (
 	"sort"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/clients"
-	"github.com/Subete-UD/trip-forge-mid/internal/matching"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
@@ -72,18 +72,18 @@ func (s *Servicio) Panel(ctx context.Context, conductorID string) (Panel, error)
 // puntosDelTrazado convierte las coordenadas GeoJSON [longitud, latitud] del
 // contrato en puntos validados. Una ruta con un trazado inválido se descarta,
 // nunca se proyecta con datos parciales.
-func puntosDelTrazado(trazado rutas.LineString) ([]matching.Punto, error) {
+func puntosDelTrazado(trazado rutas.LineString) ([]domain.Punto, error) {
 	if trazado.Type != rutas.TipoLineString || len(trazado.Coordinates) < 2 {
-		return nil, matching.ErrTrazadoInvalido
+		return nil, domain.ErrTrazadoInvalido
 	}
-	puntos := make([]matching.Punto, 0, len(trazado.Coordinates))
+	puntos := make([]domain.Punto, 0, len(trazado.Coordinates))
 	for _, posicion := range trazado.Coordinates {
 		if len(posicion) != 2 {
-			return nil, matching.ErrTrazadoInvalido
+			return nil, domain.ErrTrazadoInvalido
 		}
-		punto, err := matching.NuevoPunto(posicion[1], posicion[0])
+		punto, err := domain.NuevoPunto(posicion[1], posicion[0])
 		if err != nil {
-			return nil, matching.ErrTrazadoInvalido
+			return nil, domain.ErrTrazadoInvalido
 		}
 		puntos = append(puntos, punto)
 	}
