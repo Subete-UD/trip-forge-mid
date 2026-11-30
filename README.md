@@ -32,7 +32,7 @@ docker build -t rutas-mid .
 docker run --rm -p 8082:8082 --env-file .env rutas-mid
 ```
 
-`internal/arquitectura_test.go` corre en `go test ./...` y falla si `domain` o `app` importan `adapters`, `net/http` o chi.
+`internal/arquitectura_test.go` corre en `go test ./...` y falla si `domain` o `app` importan algo distinto de la biblioteca estándar (y `domain`, en el caso de `app`), o importan `os` o `net/http`, o si un adaptador importa a otro (salvo `gateway`, la base HTTP compartida). Su prueba de sí mismo comprueba cada regla con importaciones de ejemplo.
 
 Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-forge-infra](https://github.com/Subete-UD/trip-forge-infra).
 
