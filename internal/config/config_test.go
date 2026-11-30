@@ -73,3 +73,38 @@ func TestCargarIgnoraLosValoresInvalidosYUsaElDefecto(t *testing.T) {
 		t.Errorf("con valores inválidos se esperaban los defectos: %+v", cfg)
 	}
 }
+
+// Una pareja de credenciales a medias o sin GATEWAY_URL no daba error: el MID arrancaba y
+// llamaba a los vecinos sin token, y el síntoma era un 503 sin causa clara.
+func TestValidarRechazaCredencialesIncompletas(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		entorno map[string]string
+		falla   bool
+	}{
+		{"sin credenciales", nil, false},
+		{"token estático sin gateway", map[string]string{"RUTAS_TOKEN": "t"}, false},
+		{"par completo de rutas con gateway", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_ID": "a", "RUTAS_CLIENT_SECRET": "b"}, false},
+		{"par completo de ambos con gateway", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_ID": "a", "RUTAS_CLIENT_SECRET": "b", "REPUTACION_CLIENT_ID": "c", "REPUTACION_CLIENT_SECRET": "d"}, false},
+		{"solo el id de rutas", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_ID": "a"}, true},
+		{"solo el secreto de rutas", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_SECRET": "b"}, true},
+		{"solo el id de reputación", map[string]string{"GATEWAY_URL": "http://gw", "REPUTACION_CLIENT_ID": "c"}, true},
+		{"par de rutas sin GATEWAY_URL", map[string]string{"RUTAS_CLIENT_ID": "a", "RUTAS_CLIENT_SECRET": "b"}, true},
+		{"par de reputación sin GATEWAY_URL", map[string]string{"REPUTACION_CLIENT_ID": "c", "REPUTACION_CLIENT_SECRET": "d"}, true},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			limpiar(t)
+			for nombre, valor := range caso.entorno {
+				t.Setenv(nombre, valor)
+			}
+			err := Cargar().Validar()
+			if caso.falla && err == nil {
+				t.Fatal("se esperaba un error por la configuración incompleta")
+			}
+			if !caso.falla && err != nil {
+				t.Fatalf("no se esperaba error, se obtuvo %v", err)
+			}
+		})
+	}
+}
