@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 )
 
 const (
@@ -132,7 +134,7 @@ func (p *ProveedorToken) pedir(ctx context.Context) (string, error) {
 	}
 	peticion.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	peticion.Header.Set("Accept", "application/json")
-	if id := requestIDDe(ctx); id != "" {
+	if id := app.RequestIDDe(ctx); id != "" {
 		peticion.Header.Set(cabeceraRequestID, id)
 	}
 

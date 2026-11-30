@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 )
 
 var (
@@ -141,7 +143,7 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 		}
 		peticion.Header.Set(cabeceraAuth, "Bearer "+token)
 	}
-	if id := requestIDDe(ctx); id != "" {
+	if id := app.RequestIDDe(ctx); id != "" {
 		peticion.Header.Set(cabeceraReqID, id)
 	}
 	if cuerpo != nil {
@@ -183,13 +185,4 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 	default:
 		return respuesta.StatusCode, fmt.Errorf("%w: %s respondió %d", ErrNoDisponible, c.nombre, respuesta.StatusCode)
 	}
-}
-
-func requestIDDe(ctx context.Context) string {
-	if v := ctx.Value("request-id"); v != nil {
-		if s, ok := v.(string); ok {
-			return s
-		}
-	}
-	return ""
 }
