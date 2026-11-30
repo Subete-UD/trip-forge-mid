@@ -1,4 +1,4 @@
-package clients
+package rutascrud
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
@@ -82,7 +83,7 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 
 	desde := time.Date(2030, 1, 15, 6, 0, 0, 0, time.UTC)
 	hasta := time.Date(2030, 1, 15, 9, 0, 0, 0, time.UTC)
-	ctx := ConRequestID(context.Background(), "req-7")
+	ctx := context.WithValue(context.Background(), "request-id", "req-7")
 	pagina, err := cliente.ListarRutas(ctx, app.FiltroRutas{
 		ConductorID: "usr-12",
 		Estado:      domain.Abierta,
@@ -160,12 +161,12 @@ func TestListarRutasErroresTipados(t *testing.T) {
 		cuerpo   string
 		esperado error
 	}{
-		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, ErrNoDisponible},
-		{"servicio no disponible", http.StatusServiceUnavailable, ``, ErrNoDisponible},
-		{"petición inválida inesperada", http.StatusBadRequest, `{"codigo":"solicitud_invalida"}`, ErrRespuestaInesperada},
-		{"recurso inesperado", http.StatusNotFound, `{"codigo":"no_encontrada"}`, ErrRespuestaInesperada},
-		{"JSON inválido", http.StatusOK, `{"items":`, ErrNoDisponible},
-		{"página negativa", http.StatusOK, `{"items":[],"total":-1,"limit":20,"offset":0}`, ErrNoDisponible},
+		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, gateway.ErrNoDisponible},
+		{"servicio no disponible", http.StatusServiceUnavailable, ``, gateway.ErrNoDisponible},
+		{"petición inválida inesperada", http.StatusBadRequest, `{"codigo":"solicitud_invalida"}`, gateway.ErrRespuestaInvalida},
+		{"recurso inesperado", http.StatusNotFound, `{"codigo":"no_encontrada"}`, gateway.ErrRespuestaInvalida},
+		{"JSON inválido", http.StatusOK, `{"items":`, gateway.ErrRespuestaInvalida},
+		{"página negativa", http.StatusOK, `{"items":[],"total":-1,"limit":20,"offset":0}`, gateway.ErrNoDisponible},
 	}
 	for _, caso := range casos {
 		t.Run(caso.nombre, func(t *testing.T) {
@@ -200,8 +201,8 @@ func TestListarRutasRespetaElPlazo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
 }
 
@@ -289,11 +290,11 @@ func TestListarTodasFallaAlSuperarElTopeDePaginas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
-	if peticiones != MaximoPaginas {
-		t.Fatalf("peticiones = %d, se esperaban %d", peticiones, MaximoPaginas)
+	if peticiones != 100 {
+		t.Fatalf("peticiones = %d, se esperaban 100", peticiones)
 	}
 }
 
@@ -330,8 +331,8 @@ func TestListarRutasValidaLaFormaDeLaPagina(t *testing.T) {
 			if err != nil {
 				t.Fatalf("construir el cliente: %v", err)
 			}
-			if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, ErrNoDisponible) {
-				t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+			if _, err := cliente.ListarRutas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+				t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 			}
 		})
 	}
@@ -382,8 +383,8 @@ func TestListarTodasFallaConPaginaVaciaPendiente(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construir el cliente: %v", err)
 	}
-	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, ErrNoDisponible) {
-		t.Fatalf("error = %v, se esperaba ErrNoDisponible", err)
+	if _, err := cliente.ListarTodas(context.Background(), app.FiltroRutas{}); !errors.Is(err, gateway.ErrNoDisponible) {
+		t.Fatalf("error = %v, se esperaba gateway.ErrNoDisponible", err)
 	}
 	if peticiones != 2 {
 		t.Fatalf("peticiones = %d, se esperaban 2", peticiones)

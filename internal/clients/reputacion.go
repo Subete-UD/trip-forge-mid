@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"time"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
@@ -54,15 +55,17 @@ func (c *ClienteReputacion) Puntaje(ctx context.Context, conductorID string) (do
 	switch {
 	case estado == 404:
 		return domain.Reputacion{}, fmt.Errorf("%w: %s", app.ErrPerfilNoEncontrado, conductorID)
+	case estado == 400:
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación respondió 400", gateway.ErrRespuestaInvalida)
 	case estado != 200:
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación respondió %d", gateway.gateway.ErrNoDisponible, estado)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación respondió %d", gateway.ErrNoDisponible, estado)
 	}
 	return validarPuntaje(respuesta)
 }
 
 func validarPuntaje(respuesta respuestaPuntaje) (domain.Reputacion, error) {
 	if respuesta.Puntaje == nil || !enRango(*respuesta.Puntaje, 0, 5) {
-		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", gateway.gateway.ErrNoDisponible)
+		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió un puntaje inválido", gateway.ErrNoDisponible)
 	}
 	if respuesta.Insignia == nil || !domain.Insignia(*respuesta.Insignia).Valida() {
 		return domain.Reputacion{}, fmt.Errorf("%w: reputación devolvió una insignia inválida", gateway.ErrNoDisponible)

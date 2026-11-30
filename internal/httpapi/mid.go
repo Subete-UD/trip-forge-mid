@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
-	"github.com/Subete-UD/trip-forge-mid/internal/clients"
 	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 	"github.com/go-chi/chi/v5"
 )
@@ -33,6 +33,14 @@ func buscarRutasCompatibles(servicio *app.Servicio) http.HandlerFunc {
 	}
 }
 
+func idConductorValido(id string) bool {
+	if id == "" {
+		return false
+	}
+	matched, _ := regexp.MatchString(`^[A-Za-z0-9_-]{1,128}$`, id)
+	return matched
+}
+
 func panelConductor(servicio *app.Servicio) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		conductorID := strings.TrimSpace(chi.URLParam(r, "id"))
@@ -40,7 +48,7 @@ func panelConductor(servicio *app.Servicio) http.HandlerFunc {
 			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "es obligatorio"}, "")
 			return
 		}
-		if !clients.IDConductorValido(conductorID) {
+		if !idConductorValido(conductorID) {
 			responderErrorMID(w, r, &rutas.ErrorValidacion{Campo: "id", Motivo: "tiene un formato inválido"}, "")
 			return
 		}

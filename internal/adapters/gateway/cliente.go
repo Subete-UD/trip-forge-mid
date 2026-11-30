@@ -183,6 +183,9 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 			}
 		}
 		return respuesta.StatusCode, nil
+	case http.StatusNotFound, http.StatusBadRequest:
+		// Devolver el estado sin error para que el cliente específico pueda interpretarlo
+		return respuesta.StatusCode, nil
 	default:
 		return respuesta.StatusCode, fmt.Errorf("%w: %s respondió %d", ErrNoDisponible, c.nombre, respuesta.StatusCode)
 	}

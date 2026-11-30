@@ -2,7 +2,6 @@ package clients
 
 import (
 	"regexp"
-	"time"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
@@ -13,7 +12,7 @@ func idConductorValido(id string) bool {
 	if id == "" {
 		return false
 	}
-	matched, _ := regexp.MatchString(`^[a-zA-Z0-9_-]+$`, id)
+	matched, _ := regexp.MatchString(`^[A-Za-z0-9_-]{1,128}$`, id)
 	return matched
 }
 

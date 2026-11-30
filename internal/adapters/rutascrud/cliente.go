@@ -60,6 +60,9 @@ func (c *ClienteRutas) ListarRutas(ctx context.Context, filtros app.FiltroRutas)
 	if err != nil {
 		return PaginaRutas{}, err
 	}
+	if estado == 400 || estado == 404 {
+		return PaginaRutas{}, fmt.Errorf("%w: rutas-crud respondió %d", gateway.ErrRespuestaInvalida, estado)
+	}
 	if estado != 200 {
 		return PaginaRutas{}, fmt.Errorf("%w: rutas-crud respondió %d", gateway.ErrNoDisponible, estado)
 	}
