@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 )
 
 func clienteBaseDePrueba(t *testing.T, servidor *httptest.Server) *ClienteBase {
@@ -75,6 +77,26 @@ func TestClienteBase403NoReintenta(t *testing.T) {
 	}
 	if llamadas.Load() != 1 {
 		t.Fatalf("llamadas = %d, un 403 nunca se reintenta", llamadas.Load())
+	}
+}
+
+// El identificador de la solicitud lo guarda la capa HTTP con app.ConRequestID y el
+// cliente base debe leerlo con la misma clave: antes usaba otra y nunca llegaba.
+func TestClienteBasePropagaElRequestIDQueGuardaApp(t *testing.T) {
+	var recibido string
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recibido = r.Header.Get("X-Request-Id")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer servidor.Close()
+
+	ctx := app.ConRequestID(context.Background(), "req-traza-1")
+	if _, err := clienteBaseDePrueba(t, servidor).Obtener(ctx, "/ruta", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if recibido != "req-traza-1" {
+		t.Fatalf("X-Request-Id recibido = %q, se esperaba %q", recibido, "req-traza-1")
 	}
 }
 
