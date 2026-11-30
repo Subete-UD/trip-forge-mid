@@ -19,12 +19,12 @@ var (
 )
 
 const (
-	cabeceraSecret      = "X-Cluster-Secret"
-	cabeceraToken       = "Authorization"
-	cabeceraRequestID   = "X-Request-Id"
-	cabeceraContentType = "Content-Type"
-	cabeceraAccept      = "Accept"
-	megabytes           = 1 << 20
+	cabeceraSecret    = "X-Cluster-Secret"
+	cabeceraAuth      = "Authorization"
+	cabeceraReqID     = "X-Request-Id"
+	cabeceraContentTy = "Content-Type"
+	cabeceraAccept    = "Accept"
+	megabytes         = 1 << 20
 )
 
 // ClienteBase es el cliente HTTP compartido para todas las dependencias.
@@ -74,15 +74,10 @@ func (c *ClienteBase) UsarProveedorToken(proveedor *ProveedorToken) {
 // Obtener hace una petición GET con reintento limitado ante errores de red/5xx.
 // Reintenta solo una vez con espera de 100ms, nunca ante 4xx.
 func (c *ClienteBase) Obtener(ctx context.Context, ruta string, consulta url.Values, objetivo any) (int, error) {
-	return c.hacer(ctx, http.MethodGet, ruta, consulta, nil, objetivo)
-}
-
-// hacer es el método interno de petición con reintento limitado.
-func (c *ClienteBase) hacer(ctx context.Context, metodo, ruta string, consulta url.Values, cuerpo io.Reader, objetivo any) (int, error) {
 	intentos := 0
 	for {
 		intentos++
-		estado, err := c.pedir(ctx, metodo, ruta, consulta, cuerpo, objetivo)
+		estado, err := c.pedir(ctx, http.MethodGet, ruta, consulta, nil, objetivo)
 		if err == nil {
 			return estado, nil
 		}
@@ -96,7 +91,7 @@ func (c *ClienteBase) hacer(ctx context.Context, metodo, ruta string, consulta u
 			return estado, err
 		}
 		// Solo reintenta GET ante errores de red/5xx/timeout, máximo una vez
-		if metodo == http.MethodGet && intentos == 1 && c.esRetrable(estado, err) {
+		if intentos == 1 && c.esRetrable(estado, err) {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
@@ -137,20 +132,20 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 		peticion.Header.Set(cabeceraSecret, c.secreto)
 	}
 	if c.token != "" {
-		peticion.Header.Set(cabeceraToken, "Bearer "+c.token)
+		peticion.Header.Set(cabeceraAuth, "Bearer "+c.token)
 	}
 	if c.proveedor != nil {
 		token, err := c.proveedor.Token(ctx)
 		if err != nil {
 			return 0, err
 		}
-		peticion.Header.Set(cabeceraToken, "Bearer "+token)
+		peticion.Header.Set(cabeceraAuth, "Bearer "+token)
 	}
 	if id := requestIDDe(ctx); id != "" {
-		peticion.Header.Set(cabeceraRequestID, id)
+		peticion.Header.Set(cabeceraReqID, id)
 	}
 	if cuerpo != nil {
-		peticion.Header.Set(cabeceraContentType, "application/json")
+		peticion.Header.Set(cabeceraContentTy, "application/json")
 	}
 	peticion.Header.Set(cabeceraAccept, "application/json")
 
@@ -161,7 +156,6 @@ func (c *ClienteBase) pedir(ctx context.Context, metodo, ruta string, consulta u
 	defer respuesta.Body.Close()
 
 	// Leer el cuerpo siempre para que la conexión se reutilice
-	// (limitado a megabytes para evitar lecturas infinitas)
 	cuerpoRespuesta, err := io.ReadAll(io.LimitReader(respuesta.Body, megabytes))
 	if err != nil {
 		return respuesta.StatusCode, fmt.Errorf("%w: no se pudo leer la respuesta de %s", ErrNoDisponible, c.nombre)
