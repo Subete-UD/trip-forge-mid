@@ -14,10 +14,9 @@ import (
 )
 
 const (
-	margenToken   = 30 * time.Second
-	maxRespuesta  = 4 << 10
-	cabeceraAuth  = "Authorization"
-	cabeceraReqID = "X-Request-Id"
+	margenToken       = 30 * time.Second
+	maxRespuesta      = 4 << 10
+	cabeceraRequestID = "X-Request-Id"
 )
 
 var (
@@ -25,6 +24,10 @@ var (
 )
 
 // ProveedorToken obtiene y cachea tokens del gateway con Client Credentials.
+//
+// Es seguro para uso concurrente: las renovaciones se serializan para que una
+// ráfaga de 401 no dispare una petición por cada llamada en vuelo. El token y
+// el secreto nunca se registran ni se incluyen en errores.
 type ProveedorToken struct {
 	url          string
 	clientID     string
@@ -39,6 +42,8 @@ type ProveedorToken struct {
 }
 
 // NuevoProveedorToken construye el proveedor apuntando a {gatewayURL}/token.
+// La ruta es provisional y debe confirmarse con el líder del gateway. plazo
+// limita cada petición al endpoint de token.
 func NuevoProveedorToken(gatewayURL, clientID, clientSecret string, plazo time.Duration) (*ProveedorToken, error) {
 	base, err := url.Parse(strings.TrimSpace(gatewayURL))
 	if err != nil || base == nil || base.Scheme == "" || base.Host == "" {
@@ -79,7 +84,9 @@ func (p *ProveedorToken) Token(ctx context.Context) (string, error) {
 	return p.renovar(ctx)
 }
 
-// Renovar fuerza una petición nueva al endpoint de token.
+// Renovar fuerza una petición nueva al endpoint de token. Se usa cuando una
+// dependencia responde 401: el token cacheado pudo ser revocado antes de su
+// vencimiento. Las renovaciones concurrentes se serializan.
 func (p *ProveedorToken) Renovar(ctx context.Context) (string, error) {
 	return p.renovarForzado(ctx)
 }
@@ -87,6 +94,8 @@ func (p *ProveedorToken) Renovar(ctx context.Context) (string, error) {
 func (p *ProveedorToken) renovar(ctx context.Context) (string, error) {
 	p.fetchM.Lock()
 	defer p.fetchM.Unlock()
+	// Otro consumidor pudo renovar mientras tanto: se reutiliza si sigue
+	// vigente, así una ráfaga de llamadas comparte una sola petición.
 	p.mu.Lock()
 	vigente := p.token != "" && time.Now().Add(margenToken).Before(p.vence)
 	cacheado := p.token
@@ -119,7 +128,7 @@ func (p *ProveedorToken) pedir(ctx context.Context) (string, error) {
 	peticion.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	peticion.Header.Set("Accept", "application/json")
 	if id := requestIDDe(ctx); id != "" {
-		peticion.Header.Set(cabeceraReqID, id)
+		peticion.Header.Set(cabeceraRequestID, id)
 	}
 
 	respuesta, err := p.http.Do(peticion)
@@ -144,6 +153,8 @@ func (p *ProveedorToken) pedir(ctx context.Context) (string, error) {
 	if err := json.Unmarshal(datos, &emitido); err != nil || emitido.AccessToken == "" {
 		return "", fmt.Errorf("%w: el gateway devolvió un token inválido", ErrNoDisponible)
 	}
+	// Sin expires_in se asume el mínimo prudente; un valor no positivo no
+	// puede cachearse, así que el token se vuelve a pedir en cada llamada.
 	vigencia := time.Duration(emitido.ExpiresIn) * time.Second
 	if vigencia <= 0 {
 		vigencia = margenToken
