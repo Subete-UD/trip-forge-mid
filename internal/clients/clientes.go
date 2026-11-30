@@ -14,9 +14,9 @@ const (
 )
 
 var (
-	ErrNoDisponible      = gateway.ErrNoDisponible
-	ErrCredenciales     = gateway.ErrCredenciales
-	ErrPermisoDenegado   = gateway.ErrPermisoDenegado
+	ErrNoDisponible        = gateway.ErrNoDisponible
+	ErrCredenciales        = gateway.ErrCredenciales
+	ErrPermisoDenegado     = gateway.ErrPermisoDenegado
 	ErrRespuestaInesperada = gateway.ErrRespuestaInvalida
 )
 

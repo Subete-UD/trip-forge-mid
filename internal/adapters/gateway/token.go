@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	margenToken    = 30 * time.Second
-	maxRespuesta   = 4 << 10
-	cabeceraAuth   = "Authorization"
-	cabeceraReqID  = "X-Request-Id"
+	margenToken   = 30 * time.Second
+	maxRespuesta  = 4 << 10
+	cabeceraAuth  = "Authorization"
+	cabeceraReqID = "X-Request-Id"
 )
 
 var (

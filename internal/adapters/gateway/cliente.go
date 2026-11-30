@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	ErrCredenciales    = errors.New("credenciales inválidas")
-	ErrPermisoDenegado = errors.New("permiso denegado")
+	ErrCredenciales      = errors.New("credenciales inválidas")
+	ErrPermisoDenegado   = errors.New("permiso denegado")
 	ErrRespuestaInvalida = errors.New("respuesta inválida")
 )
 
@@ -29,13 +29,13 @@ const (
 
 // ClienteBase es el cliente HTTP compartido para todas las dependencias.
 type ClienteBase struct {
-	nombre        string
-	baseURL       string
-	plazo         time.Duration
-	secreto       string
-	token         string
-	proveedor     *ProveedorToken
-	http          *http.Client
+	nombre    string
+	baseURL   string
+	plazo     time.Duration
+	secreto   string
+	token     string
+	proveedor *ProveedorToken
+	http      *http.Client
 }
 
 // NuevoClienteBase construye el cliente base. secreto y token son opcionales:

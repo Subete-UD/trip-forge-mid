@@ -20,10 +20,10 @@ const (
 
 // PaginaRutas es la respuesta paginada del CRUD ya traducida al dominio.
 type PaginaRutas struct {
-	Items  []domain.Ruta
-	Total  int
-	Limit  int
-	Offset int
+	Items     []domain.Ruta
+	Total     int
+	Limit     int
+	Offset    int
 	recibidos int
 }
 
