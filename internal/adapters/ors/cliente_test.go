@@ -1,4 +1,4 @@
-package clients
+package ors
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
@@ -55,9 +56,9 @@ func TestORSSinTrayectoYDegradacion(t *testing.T) {
 		llamadas int
 	}{
 		{"sin trayecto", 422, app.ErrSinRutaVial, 1},
-		{"solicitud rechazada", 400, ErrNoDisponible, 1},
-		{"clave inválida", 401, ErrNoDisponible, 1},
-		{"proveedor caído", 503, ErrNoDisponible, 2},
+		{"solicitud rechazada", 400, gateway.ErrNoDisponible, 1},
+		{"clave inválida", 401, gateway.ErrNoDisponible, 1},
+		{"proveedor caído", 503, gateway.ErrNoDisponible, 2},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			var llamadas atomic.Int32
@@ -83,7 +84,7 @@ func TestORSRespetaContextoYClaveAusente(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = cliente.Generar(context.Background(), origen, destino)
-	if !errors.Is(err, ErrNoDisponible) {
+	if !errors.Is(err, gateway.ErrNoDisponible) {
 		t.Fatalf("sin clave: %v", err)
 	}
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +97,7 @@ func TestORSRespetaContextoYClaveAusente(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = cliente.Generar(context.Background(), origen, destino)
-	if !errors.Is(err, ErrNoDisponible) {
+	if !errors.Is(err, gateway.ErrNoDisponible) {
 		t.Fatalf("plazo: %v", err)
 	}
 }
