@@ -11,7 +11,6 @@ import (
 
 	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
 )
 
 // leerBusqueda valida los parámetros obligatorios de GET /rutas/compatibles.
@@ -45,7 +44,7 @@ func leerBusqueda(r *http.Request) (app.Busqueda, error) {
 		return app.Busqueda{}, err
 	}
 	if !hasta.After(desde) {
-		return app.Busqueda{}, &rutas.ErrorValidacion{Campo: "hasta", Motivo: "debe ser posterior a desde"}
+		return app.Busqueda{}, &ErrorValidacion{Campo: "hasta", Motivo: "debe ser posterior a desde"}
 	}
 
 	return app.Busqueda{
@@ -61,15 +60,15 @@ func leerBusqueda(r *http.Request) (app.Busqueda, error) {
 func numeroObligatorio(valores url.Values, campo string, minimo, maximo float64) (float64, error) {
 	crudos, existe := valores[campo]
 	if !existe || len(crudos) == 0 || strings.TrimSpace(crudos[0]) == "" {
-		return 0, &rutas.ErrorValidacion{Campo: campo, Motivo: "es obligatorio"}
+		return 0, &ErrorValidacion{Campo: campo, Motivo: "es obligatorio"}
 	}
 	texto := strings.TrimSpace(crudos[0])
 	numero, err := strconv.ParseFloat(texto, 64)
 	if err != nil || math.IsNaN(numero) || math.IsInf(numero, 0) {
-		return 0, &rutas.ErrorValidacion{Campo: campo, Motivo: "debe ser un número finito"}
+		return 0, &ErrorValidacion{Campo: campo, Motivo: "debe ser un número finito"}
 	}
 	if numero < minimo || numero > maximo {
-		return 0, &rutas.ErrorValidacion{
+		return 0, &ErrorValidacion{
 			Campo:  campo,
 			Motivo: fmt.Sprintf("debe estar entre %g y %g", minimo, maximo),
 		}
@@ -82,11 +81,11 @@ func numeroObligatorio(valores url.Values, campo string, minimo, maximo float64)
 func fechaObligatoria(valores url.Values, campo string) (time.Time, error) {
 	crudos, existe := valores[campo]
 	if !existe || len(crudos) == 0 || strings.TrimSpace(crudos[0]) == "" {
-		return time.Time{}, &rutas.ErrorValidacion{Campo: campo, Motivo: "es obligatoria"}
+		return time.Time{}, &ErrorValidacion{Campo: campo, Motivo: "es obligatoria"}
 	}
 	fecha, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(crudos[0]))
 	if err != nil {
-		return time.Time{}, &rutas.ErrorValidacion{Campo: campo, Motivo: "debe usar el formato RFC3339"}
+		return time.Time{}, &ErrorValidacion{Campo: campo, Motivo: "debe usar el formato RFC3339"}
 	}
 	return fecha, nil
 }

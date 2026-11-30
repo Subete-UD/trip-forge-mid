@@ -1,12 +1,36 @@
-package rutas
+package httpapi
 
-import (
-	"fmt"
-	"math"
+import "math"
+
+// ErrorValidacion describe una entrada inválida y el campo que la origina.
+// Es un error de transporte: el caso de uso nunca lo ve.
+type ErrorValidacion struct {
+	Campo  string
+	Motivo string
+}
+
+// Error implementa la interfaz error.
+func (e *ErrorValidacion) Error() string {
+	if e.Campo == "" {
+		return e.Motivo
+	}
+	return e.Campo + ": " + e.Motivo
+}
+
+func campoInvalido(campo, motivo string) error {
+	return &ErrorValidacion{Campo: campo, Motivo: motivo}
+}
+
+const (
+	// TipoPunto es el valor obligatorio de "type" para un punto GeoJSON.
+	TipoPunto = "Point"
 )
 
-// ValidarTrazado comprueba el LineString devuelto por un proveedor vial.
-func ValidarTrazado(trazado LineString) error { return validarTrazado(trazado) }
+// Punto es un punto GeoJSON con coordenadas [longitud, latitud].
+type Punto struct {
+	Type        string    `json:"type"`
+	Coordinates []float64 `json:"coordinates"`
+}
 
 // ValidarPunto comprueba un extremo GeoJSON de una solicitud vial.
 func ValidarPunto(campo string, punto Punto) error {
@@ -14,21 +38,6 @@ func ValidarPunto(campo string, punto Punto) error {
 		return campoInvalido(campo+".type", `debe ser "Point"`)
 	}
 	return validarCoordenadas(campo+".coordinates", punto.Coordinates)
-}
-
-func validarTrazado(trazado LineString) error {
-	if trazado.Type != TipoLineString {
-		return campoInvalido("trazado", `debe ser un "LineString"`)
-	}
-	if len(trazado.Coordinates) < 2 {
-		return campoInvalido("trazado.coordinates", "debe tener al menos 2 posiciones")
-	}
-	for i, posicion := range trazado.Coordinates {
-		if err := validarCoordenadas(fmt.Sprintf("trazado.coordinates[%d]", i), posicion); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func validarCoordenadas(campo string, coordenadas []float64) error {

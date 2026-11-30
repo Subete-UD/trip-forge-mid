@@ -1,0 +1,97 @@
+// Package config reúne la lectura de variables de entorno del MID.
+//
+// Cada valor tiene un defecto seguro; un valor inválido se registra y se
+// ignora en favor del defecto en lugar de impedir el arranque.
+package config
+
+import (
+	"log"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config reúne todo lo que el proceso necesita del entorno.
+type Config struct {
+	SecretoGateway string
+
+	URLRutasCRUD string
+	TimeoutRutas time.Duration
+	TokenRutas   string
+
+	URLReputacion     string
+	TimeoutReputacion time.Duration
+	TokenReputacion   string
+
+	URLORS     string
+	ClaveORS   string
+	PerfilORS  string
+	TimeoutORS time.Duration
+	CacheORS   time.Duration
+
+	RadioM       float64
+	Concurrencia int
+}
+
+// Cargar lee el entorno y devuelve la configuración efectiva.
+func Cargar() Config {
+	return Config{
+		SecretoGateway:    variable("GATEWAY_SECRET", ""),
+		URLRutasCRUD:      variable("RUTAS_CRUD_URL", "http://127.0.0.1:8081"),
+		TimeoutRutas:      milisegundos("RUTAS_TIMEOUT_MS", 3000),
+		TokenRutas:        variable("RUTAS_TOKEN", ""),
+		URLReputacion:     variable("REPUTACION_URL", "http://127.0.0.1:8083"),
+		TimeoutReputacion: milisegundos("REPUTACION_TIMEOUT_MS", 2000),
+		TokenReputacion:   variable("REPUTACION_TOKEN", ""),
+		URLORS:            variable("ORS_URL", "https://api.openrouteservice.org"),
+		ClaveORS:          os.Getenv("ORS_API_KEY"),
+		PerfilORS:         variable("ORS_PROFILE", "driving-car"),
+		TimeoutORS:        milisegundos("ORS_TIMEOUT_MS", 4000),
+		CacheORS:          time.Duration(enteroPositivo("ORS_CACHE_TTL_S", 3600)) * time.Second,
+		// Los defectos replican app.RadioDefectoM y app.ConcurrenciaDefecto
+		// para no acoplar config con la capa de aplicación.
+		RadioM:       numeroPositivo("RADIO_M", 800),
+		Concurrencia: enteroPositivo("REPUTACION_CONCURRENCIA", 4),
+	}
+}
+
+func variable(nombre, defecto string) string {
+	if valor := strings.TrimSpace(os.Getenv(nombre)); valor != "" {
+		return valor
+	}
+	return defecto
+}
+
+// milisegundos convierte una variable de entorno en plazo. Un valor ausente,
+// no numérico o no positivo vuelve al defecto seguro.
+func milisegundos(nombre string, defecto int) time.Duration {
+	return time.Duration(enteroPositivo(nombre, defecto)) * time.Millisecond
+}
+
+func numeroPositivo(nombre string, defecto float64) float64 {
+	crudo := strings.TrimSpace(os.Getenv(nombre))
+	if crudo == "" {
+		return defecto
+	}
+	valor, err := strconv.ParseFloat(crudo, 64)
+	if err != nil || math.IsNaN(valor) || math.IsInf(valor, 0) || valor <= 0 {
+		log.Printf("rutas-mid: %s=%q no es un número positivo; se usa %g", nombre, crudo, defecto)
+		return defecto
+	}
+	return valor
+}
+
+func enteroPositivo(nombre string, defecto int) int {
+	crudo := strings.TrimSpace(os.Getenv(nombre))
+	if crudo == "" {
+		return defecto
+	}
+	valor, err := strconv.Atoi(crudo)
+	if err != nil || valor <= 0 {
+		log.Printf("rutas-mid: %s=%q no es un entero positivo; se usa %d", nombre, crudo, defecto)
+		return defecto
+	}
+	return valor
+}
