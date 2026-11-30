@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,5 +75,41 @@ func TestClienteBase403NoReintenta(t *testing.T) {
 	}
 	if llamadas.Load() != 1 {
 		t.Fatalf("llamadas = %d, un 403 nunca se reintenta", llamadas.Load())
+	}
+}
+
+// Una página de 100 rutas con trazados largos pesa megabytes: el tope del
+// cliente base es de 4 MiB, no de 1.
+func TestClienteBaseLeeUnaRespuestaGrandeSinTruncarla(t *testing.T) {
+	relleno := strings.Repeat("x", 2_500_000)
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"relleno":"` + relleno + `"}`))
+	}))
+	defer servidor.Close()
+
+	var objetivo struct {
+		Relleno string `json:"relleno"`
+	}
+	estado, err := clienteBaseDePrueba(t, servidor).Obtener(context.Background(), "/ruta", nil, &objetivo)
+	if err != nil || estado != http.StatusOK || len(objetivo.Relleno) != len(relleno) {
+		t.Fatalf("estado=%d err=%v largo=%d, se esperaba %d", estado, err, len(objetivo.Relleno), len(relleno))
+	}
+}
+
+func TestClienteBaseRechazaUnaRespuestaDeMasDeCuatroMiB(t *testing.T) {
+	relleno := strings.Repeat("x", MaxRespuesta+10)
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"relleno":"` + relleno + `"}`))
+	}))
+	defer servidor.Close()
+
+	var objetivo struct {
+		Relleno string `json:"relleno"`
+	}
+	_, err := clienteBaseDePrueba(t, servidor).Obtener(context.Background(), "/ruta", nil, &objetivo)
+	if !errors.Is(err, ErrRespuestaInvalida) {
+		t.Fatalf("err = %v, se esperaba ErrRespuestaInvalida por superar el tope", err)
 	}
 }
