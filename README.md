@@ -26,7 +26,13 @@ Si la reputación no responde, la búsqueda devuelve `503`. Contrato completo en
 ```bash
 go test -race ./...
 go run ./cmd/rutas-mid     # escucha en :8082
+
+# o como imagen (multi-stage, distroless, nonroot)
+docker build -t rutas-mid .
+docker run --rm -p 8082:8082 --env-file .env rutas-mid
 ```
+
+`internal/arquitectura_test.go` corre en `go test ./...` y falla si `domain` o `app` importan `adapters`, `net/http` o chi.
 
 Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-forge-infra](https://github.com/Subete-UD/trip-forge-infra).
 
