@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
 	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
@@ -89,7 +90,7 @@ func TestPuntajeErroresTipados(t *testing.T) {
 		cuerpo   string
 		esperado error
 	}{
-		{"perfil inexistente", http.StatusNotFound, `{"codigo":"no_encontrada"}`, ErrPerfilNoEncontrado},
+		{"perfil inexistente", http.StatusNotFound, `{"codigo":"no_encontrada"}`, app.ErrPerfilNoEncontrado},
 		{"servidor caído", http.StatusInternalServerError, `{"codigo":"error_interno"}`, ErrNoDisponible},
 		{"puerta de enlace", http.StatusBadGateway, ``, ErrNoDisponible},
 		{"petición inesperada", http.StatusBadRequest, `{}`, ErrRespuestaInesperada},

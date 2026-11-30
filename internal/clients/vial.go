@@ -13,19 +13,22 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Subete-UD/trip-forge-mid/internal/rutas"
+	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
+	"github.com/Subete-UD/trip-forge-mid/internal/app"
+	"github.com/Subete-UD/trip-forge-mid/internal/domain"
 )
 
-// ErrSinRutaVial indica que el proveedor no encontró un trayecto entre puntos.
-var ErrSinRutaVial = errors.New("no existe un trayecto vial entre los puntos")
+const (
+	maxRespuesta = 4 << 10
+)
 
-// GeneradorVial produce un trazado GeoJSON sin conocer HTTP ni MongoDB.
-type GeneradorVial interface {
-	Generar(ctx context.Context, origen, destino rutas.Punto) (rutas.LineString, error)
+type trazadoJSON struct {
+	Type        string      `json:"type"`
+	Coordinates [][]float64 `json:"coordinates"`
 }
 
 type entradaCache struct {
-	trazado     rutas.LineString
+	trazado     domain.Trazado
 	vencimiento time.Time
 }
 
@@ -61,14 +64,11 @@ func NuevoClienteORS(baseURL, clave, perfil string, plazo, ttl time.Duration) (*
 	}, nil
 }
 
-func (c *ClienteORS) Generar(ctx context.Context, origen, destino rutas.Punto) (rutas.LineString, error) {
-	if err := rutas.ValidarPunto("origen", origen); err != nil {
-		return rutas.LineString{}, err
+func (c *ClienteORS) Generar(ctx context.Context, origen, destino domain.Punto) (domain.Trazado, error) {
+	if !origen.Valido() || !destino.Valido() {
+		return nil, domain.ErrCoordenadaInvalida
 	}
-	if err := rutas.ValidarPunto("destino", destino); err != nil {
-		return rutas.LineString{}, err
-	}
-	clave := [4]float64{origen.Coordinates[0], origen.Coordinates[1], destino.Coordinates[0], destino.Coordinates[1]}
+	clave := [4]float64{origen.Longitud, origen.Latitud, destino.Longitud, destino.Latitud}
 	c.mu.Lock()
 	if entrada, ok := c.cache[clave]; ok && time.Now().Before(entrada.vencimiento) {
 		c.mu.Unlock()
@@ -76,11 +76,14 @@ func (c *ClienteORS) Generar(ctx context.Context, origen, destino rutas.Punto) (
 	}
 	c.mu.Unlock()
 	if c.clave == "" {
-		return rutas.LineString{}, fmt.Errorf("%w: falta ORS_API_KEY", ErrNoDisponible)
+		return nil, fmt.Errorf("%w: falta ORS_API_KEY", gateway.ErrNoDisponible)
 	}
 	ctx, cancelar := context.WithTimeout(ctx, c.plazo)
 	defer cancelar()
-	cuerpo, _ := json.Marshal(map[string]any{"coordinates": [][]float64{origen.Coordinates, destino.Coordinates}})
+	cuerpo, _ := json.Marshal(map[string]any{"coordinates": [][]float64{
+		{origen.Longitud, origen.Latitud},
+		{destino.Longitud, destino.Latitud},
+	}})
 	for intento := 0; intento < 2; intento++ {
 		trazado, transitorio, err := c.consultar(ctx, cuerpo)
 		if err == nil {
@@ -94,113 +97,62 @@ func (c *ClienteORS) Generar(ctx context.Context, origen, destino rutas.Punto) (
 			return trazado, nil
 		}
 		if !transitorio || intento == 1 {
-			return rutas.LineString{}, err
+			return nil, err
 		}
 		select {
 		case <-ctx.Done():
-			return rutas.LineString{}, fmt.Errorf("%w: plazo agotado", ErrNoDisponible)
+			return nil, fmt.Errorf("%w: plazo agotado", gateway.ErrNoDisponible)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	return rutas.LineString{}, ErrNoDisponible
+	return nil, gateway.ErrNoDisponible
 }
 
-func (c *ClienteORS) consultar(ctx context.Context, cuerpo []byte) (rutas.LineString, bool, error) {
+func (c *ClienteORS) consultar(ctx context.Context, cuerpo []byte) (domain.Trazado, bool, error) {
 	peticion, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(cuerpo))
 	if err != nil {
-		return rutas.LineString{}, false, fmt.Errorf("%w: petición vial inválida", ErrNoDisponible)
+		return nil, false, fmt.Errorf("%w: petición vial inválida", gateway.ErrNoDisponible)
 	}
 	peticion.Header.Set("Authorization", c.clave)
 	peticion.Header.Set("Content-Type", "application/json")
 	peticion.Header.Set("Accept", "application/geo+json")
 	respuesta, err := c.http.Do(peticion)
 	if err != nil {
-		return rutas.LineString{}, ctx.Err() == nil, fmt.Errorf("%w: proveedor vial sin respuesta", ErrNoDisponible)
+		return nil, ctx.Err() == nil, fmt.Errorf("%w: proveedor vial sin respuesta", gateway.ErrNoDisponible)
 	}
 	defer respuesta.Body.Close()
 	if respuesta.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(respuesta.Body, 4096))
 		switch respuesta.StatusCode {
 		case 404, 422:
-			return rutas.LineString{}, false, ErrSinRutaVial
+			return nil, false, app.ErrSinRutaVial
 		case 429, 500, 502, 503, 504:
-			return rutas.LineString{}, true, fmt.Errorf("%w: proveedor vial respondió %d", ErrNoDisponible, respuesta.StatusCode)
+			return nil, true, fmt.Errorf("%w: proveedor vial respondió %d", gateway.ErrNoDisponible, respuesta.StatusCode)
 		default:
-			return rutas.LineString{}, false, fmt.Errorf("%w: proveedor vial respondió %d", ErrNoDisponible, respuesta.StatusCode)
+			return nil, false, fmt.Errorf("%w: proveedor vial respondió %d", gateway.ErrNoDisponible, respuesta.StatusCode)
 		}
 	}
 	datosCrudos, err := io.ReadAll(io.LimitReader(respuesta.Body, maxRespuesta+1))
 	if err != nil || len(datosCrudos) > maxRespuesta {
-		return rutas.LineString{}, false, fmt.Errorf("%w: respuesta vial demasiado grande o ilegible", ErrNoDisponible)
+		return nil, false, fmt.Errorf("%w: respuesta vial demasiado grande o ilegible", gateway.ErrNoDisponible)
 	}
 	var datos struct {
 		Features []struct {
-			Geometry rutas.LineString `json:"geometry"`
+			Geometry trazadoJSON `json:"geometry"`
 		} `json:"features"`
 	}
 	if err := json.Unmarshal(datosCrudos, &datos); err != nil || len(datos.Features) == 0 {
-		return rutas.LineString{}, false, fmt.Errorf("%w: respuesta vial inválida", ErrNoDisponible)
+		return nil, false, fmt.Errorf("%w: respuesta vial inválida", gateway.ErrNoDisponible)
 	}
-	trazado := datos.Features[0].Geometry
-	if err := rutas.ValidarTrazado(trazado); err != nil {
-		return rutas.LineString{}, false, fmt.Errorf("%w: trazado vial inválido", ErrNoDisponible)
+	trazado, err := trazadoDominio(datos.Features[0].Geometry)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: trazado vial inválido", gateway.ErrNoDisponible)
 	}
 	return trazado, false, nil
 }
 
-func copiarTrazado(original rutas.LineString) rutas.LineString {
-	copia := rutas.LineString{Type: original.Type, Coordinates: make([][]float64, len(original.Coordinates))}
-	for i, punto := range original.Coordinates {
-		copia.Coordinates[i] = append([]float64(nil), punto...)
-	}
+func copiarTrazado(original domain.Trazado) domain.Trazado {
+	copia := make(domain.Trazado, len(original))
+	copy(copia, original)
 	return copia
-}
-
-// ClienteGeneradorMID llama al MID desde el CRUD para solicitar un trazado.
-type ClienteGeneradorMID struct {
-	url, secreto string
-	http         *http.Client
-}
-
-func NuevoClienteGeneradorMID(baseURL, secreto string, plazo time.Duration) (*ClienteGeneradorMID, error) {
-	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(baseURL), "/"))
-	if err != nil || base == nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" || plazo <= 0 {
-		return nil, errors.New("mid vial: URL o plazo inválido")
-	}
-	return &ClienteGeneradorMID{
-		url:     strings.TrimRight(base.String(), "/") + "/interno/trazados",
-		secreto: strings.TrimSpace(secreto),
-		http:    &http.Client{Timeout: plazo, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil
-}
-
-func (c *ClienteGeneradorMID) Generar(ctx context.Context, origen, destino rutas.Punto) (rutas.LineString, error) {
-	cuerpo, _ := json.Marshal(map[string]any{"origen": origen, "destino": destino})
-	peticion, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(cuerpo))
-	if err != nil {
-		return rutas.LineString{}, fmt.Errorf("%w: petición interna inválida", ErrNoDisponible)
-	}
-	peticion.Header.Set("Content-Type", "application/json")
-	if c.secreto != "" {
-		peticion.Header.Set(cabeceraSecreto, c.secreto)
-	}
-	if id := RequestIDDe(ctx); id != "" {
-		peticion.Header.Set(cabeceraRequestID, id)
-	}
-	respuesta, err := c.http.Do(peticion)
-	if err != nil {
-		return rutas.LineString{}, fmt.Errorf("%w: MID vial sin respuesta", ErrNoDisponible)
-	}
-	defer respuesta.Body.Close()
-	if respuesta.StatusCode == 422 {
-		return rutas.LineString{}, ErrSinRutaVial
-	}
-	if respuesta.StatusCode != 200 {
-		return rutas.LineString{}, fmt.Errorf("%w: MID vial respondió %d", ErrNoDisponible, respuesta.StatusCode)
-	}
-	var trazado rutas.LineString
-	if err := json.NewDecoder(io.LimitReader(respuesta.Body, maxRespuesta+1)).Decode(&trazado); err != nil || rutas.ValidarTrazado(trazado) != nil {
-		return rutas.LineString{}, fmt.Errorf("%w: MID devolvió un trazado inválido", ErrNoDisponible)
-	}
-	return trazado, nil
 }
