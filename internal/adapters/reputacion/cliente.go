@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"regexp"
 	"time"
 
 	"github.com/Subete-UD/trip-forge-mid/internal/adapters/gateway"
@@ -43,8 +42,10 @@ type respuestaPuntaje struct {
 
 // Puntaje consulta la reputación de un conductor.
 func (c *ClienteReputacion) Puntaje(ctx context.Context, conductorID string) (domain.Reputacion, error) {
-	if !idConductorValido(conductorID) {
-		return domain.Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", gateway.ErrRespuestaInvalida)
+	// Un identificador fuera del patrón no puede existir en reputación: no se consulta y la
+	// búsqueda omite esa ruta, igual que ante un 404, en vez de responder 503 a todas.
+	if !domain.IDConductorValido(conductorID) {
+		return domain.Reputacion{}, fmt.Errorf("%w: identificador de conductor inválido", app.ErrPerfilNoEncontrado)
 	}
 	var respuesta respuestaPuntaje
 	consulta := url.Values{}
@@ -95,12 +96,4 @@ func enRango(valor, minimo, maximo float64) bool {
 
 func esFinito(valor float64) bool {
 	return !math.IsNaN(valor) && !math.IsInf(valor, 0)
-}
-
-func idConductorValido(id string) bool {
-	if id == "" {
-		return false
-	}
-	matched, _ := regexp.MatchString(`^[a-zA-Z0-9_-]+$`, id)
-	return matched
 }
