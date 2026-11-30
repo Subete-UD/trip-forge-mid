@@ -25,7 +25,7 @@ Si la reputación no responde, la búsqueda devuelve `503`. Contrato completo en
 
 ```bash
 go test -race ./...
-go run ./cmd/rutas-mid     # escucha en :8082
+go run ./cmd/rutas-mid     # escucha en 127.0.0.1:8082
 
 # o como imagen (multi-stage, distroless, nonroot)
 docker build -t rutas-mid .
@@ -40,7 +40,7 @@ Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-for
 
 | Variable | Para qué |
 | --- | --- |
-| `HTTP_ADDR` | Dirección de escucha (`:8082`) |
+| `HTTP_ADDR` | Dirección de escucha (`127.0.0.1:8082`; la imagen de Docker usa `:8082`) |
 | `RUTAS_CRUD_URL`, `RUTAS_TOKEN` | CRUD de rutas y su token |
 | `REPUTACION_URL`, `REPUTACION_TOKEN` | Servicio de reputación del grupo B |
 | `RADIO_M` | Radio de cercanía en metros |
