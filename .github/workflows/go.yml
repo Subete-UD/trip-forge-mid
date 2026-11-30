@@ -25,3 +25,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t rutas-mid .
+      # Prueba de humo de la imagen: sin variables extra, /health debe responder desde fuera
+      # del contenedor. Detecta que el proceso escuche solo en 127.0.0.1.
+      - name: La imagen responde en /health
+        run: |
+          docker run -d --name mid -p 8082:8082 rutas-mid
+          for _ in $(seq 1 15); do
+            curl -fsS http://127.0.0.1:8082/health && exit 0
+            sleep 1
+          done
+          docker logs mid
+          exit 1
