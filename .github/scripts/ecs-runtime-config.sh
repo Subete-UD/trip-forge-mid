@@ -64,6 +64,14 @@ if [[ -n "${GATEWAY_URL:-}" ]]; then
   sync_secret REPUTACION_CLIENT_SECRET mid-reputacion-client-secret
 fi
 
+
+# Una rotación desde el CRUD también debe reemplazar las tareas del MID.
+shared_version="$(aws ssm get-parameter --name "$base/gateway-secret" --no-with-decryption \
+  --query Parameter.Version --output text)"
+[[ "$shared_version" =~ ^[1-9][0-9]*$ ]]
+secret_versions="$(jq -c --arg version "$shared_version" \
+  '. + {GATEWAY_SECRET:$version}' <<< "$secret_versions")"
+
 env_keys="$(jq -cn --args '$ARGS.positional' "${managed_env[@]}" SSM_PARAMETER_VERSIONS)"
 secret_keys="$(jq -cn --args '$ARGS.positional' "${managed_secrets[@]}")"
 
