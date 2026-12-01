@@ -45,7 +45,7 @@ Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-for
 | `REPUTACION_URL`, `REPUTACION_TOKEN` | Servicio de reputación del grupo B |
 | `RADIO_M` | Radio de cercanía en metros |
 | `ORS_URL`, `ORS_API_KEY` | openrouteservice (sin clave, solo falla la generación de trazados) |
-| `GATEWAY_SECRET` | Valor esperado en `X-Cluster-Secret` |
+| `GATEWAY_SECRET` | Valor esperado en `X-Gateway-Secret` |
 | `GATEWAY_URL`, `RUTAS_CLIENT_ID`, `RUTAS_CLIENT_SECRET`, `REPUTACION_CLIENT_ID`, `REPUTACION_CLIENT_SECRET` | Llamadas por el gateway con `client_credentials` |
 | `TOKEN_TIMEOUT_MS` | Plazo de la petición de token al gateway (`3000`). Un id sin su secreto, o un par sin `GATEWAY_URL`, impide el arranque |
 

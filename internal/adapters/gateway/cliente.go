@@ -21,7 +21,7 @@ var (
 )
 
 const (
-	cabeceraSecret    = "X-Cluster-Secret"
+	cabeceraSecret    = "X-Gateway-Secret"
 	cabeceraAuth      = "Authorization"
 	cabeceraReqID     = "X-Request-Id"
 	cabeceraContentTy = "Content-Type"
