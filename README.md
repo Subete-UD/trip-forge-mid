@@ -65,3 +65,10 @@ Alcances que el MID solicita (los mínimos por operación):
 ## Equipo
 
 Mantiene Yader Quiroga (`@YeyoDev99`). Revisa Kevin Tovar (`@kevintovar01`). Todo cambio entra por PR que enlaza una tarea (`Closes #N`).
+
+## Despliegue en AWS
+
+Amazon ECS Express Mode ejecuta el contenedor en Fargate y proporciona una URL HTTPS para el gateway. Las imágenes de ECS se publican en Amazon ECR. También se publican en GHCR para el Compose del proyecto. Las credenciales temporales de GitHub Actions se obtienen por OIDC en el entorno `production`.
+
+- Al abrir o actualizar un PR hacia `main`, Actions valida Go y OpenAPI, ejecuta las pruebas y construye la imagen.
+- Al fusionarlo, Actions publica la imagen con el SHA fusionado, actualiza `rutas-mid` en ECS y comprueba que `/health` devuelva HTTP 200. La configuración y los secretos del servicio se administran en AWS.
