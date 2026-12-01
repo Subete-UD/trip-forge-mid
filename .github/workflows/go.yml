@@ -6,18 +6,24 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Número del PR fusionado en main
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 # Un PR que se actualiza cancela la corrida anterior; la publicación nunca se cancela.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' && 'deploy' || 'verify' }}
-  cancel-in-progress: ${{ github.event.action != 'closed' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || format('ci-{0}-{1}', github.event.pull_request.number, github.event.action == 'closed' && 'deploy' || 'verify') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
   verify:
-    if: github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,44 +31,102 @@ jobs:
         with:
           go-version-file: go.mod
       - run: test -z "$(gofmt -l cmd internal test)"
+      - name: Validar script de configuración de ECS
+        run: bash -n .github/scripts/ecs-runtime-config.sh
       - run: go mod verify
       - run: npx --yes @apidevtools/swagger-cli@4.0.4 validate api/rutas-mid.openapi.yaml
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./...
 
+  dispatch-deploy:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - name: Iniciar el despliegue desde main
+        shell: bash
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current" != "$MERGE_SHA" ]]; then
+            echo "main ya avanzó. El PR más reciente iniciará su despliegue."
+            exit 0
+          fi
+          jq -n --arg number "$PR_NUMBER" '{ref:"main",inputs:{pr_number:$number}}' |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/go.yml/dispatches" --input -
+
   deploy:
-    if: github.event.action == 'closed' && github.event.pull_request.merged && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
-      name: production
+      name: production-runtime
       url: ${{ vars.ECS_HEALTH_URL }}
     concurrency:
       group: ecs-production
       cancel-in-progress: false
     permissions:
       contents: read
+      pull-requests: read
       id-token: write
       packages: write
     env:
-      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      MERGE_SHA: ${{ github.sha }}
       SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
       HEALTH_URL: ${{ vars.ECS_HEALTH_URL }}
     steps:
+      - name: Verificar el PR fusionado
+        id: merged-pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.merged and .base.ref == "main") | .merge_commit_sha')"
+          if [[ -z "$sha" ]]; then
+            echo "::error::El PR indicado no se ha fusionado a main."
+            exit 1
+          fi
+          if [[ "$sha" != "$MERGE_SHA" ]]; then
+            echo "El PR pertenece a una revisión anterior. Se omite el despliegue."
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.merged-pr.outputs.eligible == 'true'
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Obtener credenciales temporales de AWS
+        if: steps.merged-pr.outputs.eligible == 'true'
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Publicar las imágenes, desplegar en ECS y probar /health
+        if: steps.merged-pr.outputs.eligible == 'true'
         shell: bash
         env:
           GHCR_TOKEN: ${{ github.token }}
+          HTTP_ADDR: ${{ vars.HTTP_ADDR }}
+          RUTAS_CRUD_URL: ${{ vars.RUTAS_CRUD_URL }}
+          REPUTACION_URL: ${{ vars.REPUTACION_URL }}
+          ORS_URL: ${{ vars.ORS_URL }}
+          CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+          RUTAS_CLIENT_ID: ${{ vars.RUTAS_CLIENT_ID }}
+          REPUTACION_CLIENT_ID: ${{ vars.REPUTACION_CLIENT_ID }}
+          ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
+          RUTAS_CLIENT_SECRET: ${{ secrets.RUTAS_CLIENT_SECRET }}
+          REPUTACION_CLIENT_SECRET: ${{ secrets.REPUTACION_CLIENT_SECRET }}
         run: |
           : "${MERGE_SHA:?Falta el commit de fusión}"
           : "${SERVICE_ARN:?Falta ECS_SERVICE_ARN}"
@@ -117,14 +181,23 @@ jobs:
           docker push "$ghcr_image:$MERGE_SHA"
           docker push "$ghcr_image:main"
 
-          # Conserva la configuración y las referencias a secretos que ya usa el contenedor.
+
+          # Solo el commit vigente en main puede sincronizar la configuración.
+          main_sha="$(main_commit)"
+          if [[ "$main_sha" != "$MERGE_SHA" ]]; then
+            echo "main avanzó antes de configurar ECS. Se omite la actualización."
+            exit 0
+          fi
+
           current="$(aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" \
             | jq -ce '.service.activeConfigurations | max_by(.createdAt) | select(.primaryContainer.image != null)')"
+          current_container="$(jq -cS '.primaryContainer | .environment |= ((. // []) | sort_by(.name)) | .secrets |= ((. // []) | sort_by(.name))' <<< "$current")"
+          container="$(jq -c --arg image "$image" '.image = $image' <<< "$current_container" \
+            | bash .github/scripts/ecs-runtime-config.sh "$account" | jq -cS .)"
 
-          if [[ "$(jq -r '.primaryContainer.image' <<< "$current")" == "$image" ]]; then
+          if [[ "$current_container" == "$container" ]]; then
             revision="$(jq -er '.serviceRevisionArn' <<< "$current")"
           else
-            container="$(jq -c --arg image "$image" '.primaryContainer | .image = $image' <<< "$current")"
             revision="$(aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" \
               --primary-container "$container" --query 'service.targetConfiguration.serviceRevisionArn' --output text)"
           fi
@@ -159,7 +232,7 @@ jobs:
           exit 1
 
   image:
-    if: github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
