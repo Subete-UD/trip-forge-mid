@@ -432,7 +432,7 @@ func TestRouterMIDExigeElSecretoDelGateway(t *testing.T) {
 	}
 
 	peticion := httptest.NewRequest(http.MethodGet, midConsultaValida(), nil)
-	peticion.Header.Set(cabeceraSecreto, "secreto-del-cluster")
+	peticion.Header.Set("X-Gateway-Secret", "secreto-del-cluster")
 	grabador := httptest.NewRecorder()
 	manejador.ServeHTTP(grabador, peticion)
 	if grabador.Code != http.StatusOK {

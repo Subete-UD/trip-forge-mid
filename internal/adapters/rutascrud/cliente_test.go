@@ -118,8 +118,8 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 	if cabeceras.Get("X-Request-Id") != "req-7" {
 		t.Fatalf("X-Request-Id = %q", cabeceras.Get("X-Request-Id"))
 	}
-	if cabeceras.Get("X-Cluster-Secret") != "secreto-cluster" {
-		t.Fatalf("X-Cluster-Secret = %q", cabeceras.Get("X-Cluster-Secret"))
+	if cabeceras.Get("X-Gateway-Secret") != "secreto-cluster" {
+		t.Fatalf("X-Gateway-Secret = %q", cabeceras.Get("X-Gateway-Secret"))
 	}
 	if autorizacion := cabeceras.Get("Authorization"); autorizacion != "Bearer token-rutas" {
 		t.Fatalf("Authorization = %q", autorizacion)
@@ -132,7 +132,7 @@ func TestListarRutasPropagaFiltrosYCabeceras(t *testing.T) {
 func TestListarRutasSinCredencialesNoEnviaCabeceras(t *testing.T) {
 	var secreto, autorizacion string
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secreto = r.Header.Get("X-Cluster-Secret")
+		secreto = r.Header.Get("X-Gateway-Secret")
 		autorizacion = r.Header.Get("Authorization")
 		escribirJSON(t, w, http.StatusOK, map[string]any{
 			"items":  []rutaJSON{},
@@ -151,7 +151,7 @@ func TestListarRutasSinCredencialesNoEnviaCabeceras(t *testing.T) {
 		t.Fatalf("listar: %v", err)
 	}
 	if secreto != "" {
-		t.Fatalf("no se esperaba X-Cluster-Secret: %q", secreto)
+		t.Fatalf("no se esperaba X-Gateway-Secret: %q", secreto)
 	}
 	if autorizacion != "" {
 		t.Fatalf("no se esperaba Authorization: %q", autorizacion)

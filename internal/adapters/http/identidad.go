@@ -15,7 +15,7 @@ const (
 	cabeceraUsuario = "X-Usuario-Id"
 	// cabeceraSecreto es la cabecera compartida que el gateway agrega a toda
 	// petición interna. También es provisional.
-	cabeceraSecreto = "X-Cluster-Secret"
+	cabeceraSecreto = "X-Gateway-Secret"
 )
 
 // usuarioAutenticado devuelve la identidad que dejó el gateway, sin espacios.

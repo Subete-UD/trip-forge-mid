@@ -18,7 +18,7 @@ info:
     Configuración provisional, pendiente de acuerdo con el clúster:
     `RUTAS_CRUD_URL` (por defecto `http://127.0.0.1:8081`), `REPUTACION_URL`
     (por defecto `http://127.0.0.1:8083`), `RADIO_M` (800), los plazos de cada
-    cliente y `GATEWAY_SECRET` para exigir `X-Cluster-Secret`. El MID envía
+    cliente y `GATEWAY_SECRET` para exigir `X-Gateway-Secret`. El MID envía
     `RUTAS_TOKEN` y `REPUTACION_TOKEN` como `Authorization: Bearer` cuando
     están definidos, para que el gateway aplique `rutas:leer` y
     `perfiles:leer`. El nombre de las cabeceras y los scopes se confirman con
@@ -278,7 +278,7 @@ components:
     clusterSecret:
       type: apiKey
       in: header
-      name: X-Cluster-Secret
+      name: X-Gateway-Secret
       description: |
         Cabecera compartida del gateway. Solo es obligatoria cuando el proceso
         define `GATEWAY_SECRET`; el nombre es provisional hasta el acuerdo con

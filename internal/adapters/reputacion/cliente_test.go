@@ -45,7 +45,7 @@ func TestPuntajeConsultaRutaYCabeceras(t *testing.T) {
 	if ruta != "/perfiles/usr-12/puntaje" {
 		t.Fatalf("ruta = %q", ruta)
 	}
-	if cabeceras.Get("X-Request-Id") != "req-9" || cabeceras.Get("X-Cluster-Secret") != "secreto" {
+	if cabeceras.Get("X-Request-Id") != "req-9" || cabeceras.Get("X-Gateway-Secret") != "secreto" {
 		t.Fatalf("cabeceras = %v", cabeceras)
 	}
 	if autorizacion := cabeceras.Get("Authorization"); autorizacion != "Bearer token-reputacion" {
