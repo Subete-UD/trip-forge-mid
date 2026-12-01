@@ -46,7 +46,10 @@ managed_env=(HTTP_ADDR RUTAS_CRUD_URL REPUTACION_URL ORS_URL CORS_ORIGINS GATEWA
 managed_secrets=(ORS_API_KEY RUTAS_CLIENT_SECRET REPUTACION_CLIENT_SECRET)
 require_config HTTP_ADDR RUTAS_CRUD_URL
 if [[ -n "${GATEWAY_URL:-}" ]]; then
-  require_config REPUTACION_URL RUTAS_CLIENT_ID RUTAS_CLIENT_SECRET REPUTACION_CLIENT_ID REPUTACION_CLIENT_SECRET
+  require_config REPUTACION_URL RUTAS_CLIENT_ID RUTAS_CLIENT_SECRET REPUTACION_CLIENT_ID
+  if [[ "$REPUTACION_CLIENT_ID" != "$RUTAS_CLIENT_ID" ]]; then
+    require_config REPUTACION_CLIENT_SECRET
+  fi
   gateway_base="${GATEWAY_URL%/}"
   if [[ "$RUTAS_CRUD_URL" != "$gateway_base/"* || "$REPUTACION_URL" != "$gateway_base/"* ]]; then
     echo '::error::Las URLs del CRUD y de reputación deben apuntar al gateway configurado.' >&2
@@ -61,7 +64,9 @@ if [[ -n "${ORS_API_KEY:-}" ]]; then
 fi
 if [[ -n "${GATEWAY_URL:-}" ]]; then
   sync_secret RUTAS_CLIENT_SECRET mid-rutas-client-secret
-  sync_secret REPUTACION_CLIENT_SECRET mid-reputacion-client-secret
+  if [[ "$REPUTACION_CLIENT_ID" != "$RUTAS_CLIENT_ID" ]]; then
+    sync_secret REPUTACION_CLIENT_SECRET mid-reputacion-client-secret
+  fi
 fi
 
 

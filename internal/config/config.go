@@ -45,7 +45,7 @@ type Config struct {
 
 // Cargar lee el entorno y devuelve la configuración efectiva.
 func Cargar() Config {
-	return Config{
+	cfg := Config{
 		SecretoGateway:         variable("GATEWAY_SECRET", ""),
 		GatewayURL:             variable("GATEWAY_URL", ""),
 		TimeoutToken:           milisegundos("TOKEN_TIMEOUT_MS", 3000),
@@ -69,6 +69,10 @@ func Cargar() Config {
 		RadioM:       numeroPositivo("RADIO_M", 800),
 		Concurrencia: enteroPositivo("REPUTACION_CONCURRENCIA", 4),
 	}
+	if cfg.ClientIDReputacion != "" && cfg.ClientIDReputacion == cfg.ClientIDRutas && cfg.ClientSecretReputacion == "" {
+		cfg.ClientSecretReputacion = cfg.ClientSecretRutas
+	}
+	return cfg
 }
 
 // Validar rechaza una configuración de credenciales que dejaría al MID llamando a un vecino

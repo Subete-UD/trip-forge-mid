@@ -53,6 +53,21 @@ func TestCargarLeeLasVariablesDefinidas(t *testing.T) {
 	}
 }
 
+func TestCargarReutilizaElSecretoCuandoLosClientesCoinciden(t *testing.T) {
+	limpiar(t)
+	t.Setenv("GATEWAY_URL", "http://gw")
+	t.Setenv("RUTAS_CLIENT_ID", "rutas-mid")
+	t.Setenv("RUTAS_CLIENT_SECRET", "secreto-de-prueba")
+	t.Setenv("REPUTACION_CLIENT_ID", "rutas-mid")
+	cfg := Cargar()
+	if cfg.ClientSecretReputacion != cfg.ClientSecretRutas {
+		t.Fatal("Reputación debe reutilizar el secreto del mismo cliente")
+	}
+	if err := cfg.Validar(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCargarLeeElPlazoDelToken(t *testing.T) {
 	limpiar(t)
 	t.Setenv("TOKEN_TIMEOUT_MS", "500")
@@ -89,6 +104,7 @@ func TestValidarRechazaCredencialesIncompletas(t *testing.T) {
 		{"solo el id de rutas", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_ID": "a"}, true},
 		{"solo el secreto de rutas", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_SECRET": "b"}, true},
 		{"solo el id de reputación", map[string]string{"GATEWAY_URL": "http://gw", "REPUTACION_CLIENT_ID": "c"}, true},
+		{"cliente distinto de reputación sin secreto", map[string]string{"GATEWAY_URL": "http://gw", "RUTAS_CLIENT_ID": "a", "RUTAS_CLIENT_SECRET": "b", "REPUTACION_CLIENT_ID": "c"}, true},
 		{"par de rutas sin GATEWAY_URL", map[string]string{"RUTAS_CLIENT_ID": "a", "RUTAS_CLIENT_SECRET": "b"}, true},
 		{"par de reputación sin GATEWAY_URL", map[string]string{"REPUTACION_CLIENT_ID": "c", "REPUTACION_CLIENT_SECRET": "d"}, true},
 	}
