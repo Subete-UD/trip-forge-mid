@@ -2,7 +2,7 @@
 
 API MID del grupo A (Súbete, Rutas y conductores). Busca las rutas que de verdad le sirven a un pasajero, las ordena y da prioridad a los conductores confiables, y arma el panel del conductor. No tiene base de datos: pide las rutas al CRUD por HTTP.
 
-> **Estado:** se está separando del monorepo `trip-forge`. El diagrama es la arquitectura objetivo; el avance está en el [tablero](https://github.com/orgs/Subete-UD/projects/2).
+> **Estado:** implementación hexagonal completa con búsqueda, panel, integración con reputación y generación de trazados. El avance histórico está en el [tablero](https://github.com/orgs/Subete-UD/projects/2).
 
 ## Arquitectura
 
@@ -36,6 +36,15 @@ docker run --rm -p 8082:8082 --env-file .env rutas-mid
 
 Para levantarlo junto con el CRUD, Mongo y un stub de reputación, usa [trip-forge-infra](https://github.com/Subete-UD/trip-forge-infra).
 
+## Integración con el clúster
+
+Este MID es parte del **Grupo A (Rutas y conductores)** del clúster Súbete. Se integra con:
+
+- **Pasajeros y reputación** (Grupo B): consulta `GET /perfiles/{id}/puntaje` para calcular ranking y excluir conductores `en_observacion`.
+- **Reservas** (Grupo C): sus reservas consultan rutas de este grupo y descuenta cupos con `PATCH /rutas/{id}/cupos`.
+
+Ver [arquitectura del clúster completo](https://github.com/Subete-UD/trip-forge-infra/blob/main/docs/arquitectura-cluster.svg) y [matriz de integraciones](https://github.com/Subete-UD/trip-forge-infra#matriz-de-integraciones) para detalles.
+
 ## Variables de entorno
 
 | Variable | Para qué |
@@ -60,7 +69,7 @@ Alcances que el MID solicita (los mínimos por operación):
 | CRUD de rutas | `rutas:leer` | `GET /rutas` (búsqueda y panel) |
 | Pasajeros y reputación | `perfiles:leer` | `GET /perfiles/{id}/puntaje` |
 
-**Acuerdo pendiente con el líder del gateway:** la tabla de alcances vigente solo asigna `rutas:leer` al MID de Reservas, pero el MID de Rutas también lee el CRUD. Se solicita que el gateway otorgue `rutas:leer` al client ID del MID de Rutas; queda registrado aquí hasta que el acuerdo se cierre por escrito con el equipo del gateway.
+El gateway ya otorga al client ID del MID de Rutas los alcances `rutas:leer` y `perfiles:leer`: el contrato del MID los declara y la configuración local del clúster (`compose.local.yaml`) los asigna a `rutas-mid`.
 
 ## Equipo
 
@@ -68,7 +77,7 @@ Mantiene Yader Quiroga (`@YeyoDev99`). Revisa Kevin Tovar (`@kevintovar01`). Tod
 
 ## Despliegue en AWS
 
-Amazon ECS Express Mode ejecuta el contenedor en Fargate y proporciona una URL HTTPS para el gateway. Las imágenes de ECS se publican en Amazon ECR. También se publican en GHCR para el Compose del proyecto. Las credenciales temporales de GitHub Actions se obtienen por OIDC en el entorno `production-runtime`.
+Amazon ECS Express Mode ejecuta el contenedor en Fargate y proporciona una URL HTTPS pública para el servicio. Las imágenes de ECS se publican en Amazon ECR. También se publican en GHCR para el Compose del proyecto. Las credenciales temporales de GitHub Actions se obtienen por OIDC en el entorno `production-runtime`.
 
 - Al abrir o actualizar un PR hacia `main`, Actions valida Go y OpenAPI, ejecuta las pruebas y construye la imagen.
 - Al fusionarlo, Actions inicia automáticamente el despliegue desde `main`. El job publica la imagen con el SHA fusionado, actualiza `rutas-mid` en ECS y comprueba que `/health` devuelva HTTP 200.
