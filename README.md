@@ -10,6 +10,8 @@ API MID del grupo A (Súbete, Rutas y conductores). Busca las rutas que de verda
 
 Las dependencias apuntan hacia adentro: `adapters` usa `app`, `app` usa `domain`. Los puertos (`BuscadorRutas`, `ConsultorReputacion`, `ProveedorVial`) los declara `app`. El MID no importa nada del CRUD: el adaptador `rutascrud` traduce el JSON del CRUD a los tipos propios de `domain`. Un test de arquitectura falla si `domain` importa HTTP o clientes.
 
+Infraestructura, despliegue y variables: [docs/infraestructura.md](docs/infraestructura.md).
+
 ## Endpoints
 
 | Método y ruta | Qué hace | Historia |
