@@ -13,7 +13,9 @@ info:
     `POST /interno/trazados` es una operación interna para el CRUD. Llama a
     openrouteservice Directions GeoJSON con `ORS_API_KEY` y perfil
     `driving-car` por defecto. Aplica plazo total, un reintento transitorio y
-    caché temporal. La clave solo vive en el entorno del MID.
+    caché temporal. La clave solo vive en el entorno del MID. KrakenD
+    publica la operación bajo `/rutas-mid/interno/trazados` con el alcance
+    `rutas:trazados`.
 
     Configuración: `RUTAS_CRUD_URL` (por defecto `http://127.0.0.1:8081`),
     `REPUTACION_URL` (por defecto `http://127.0.0.1:8083`), `RADIO_M` (800), los
@@ -73,7 +75,8 @@ paths:
       operationId: generarTrazadoVial
       tags: [vial]
       security:
-        - clusterSecret: []
+        - oauth2: [rutas:trazados]
+          clusterSecret: []
       summary: Genera un LineString vial para el CRUD
       description: Operación interna. Recibe extremos GeoJSON [longitud, latitud]. El CRUD valida el trazado antes de guardarlo. Una caída del proveedor sin caché devuelve 503; un trayecto imposible devuelve 422.
       requestBody:
@@ -281,9 +284,8 @@ components:
       in: header
       name: X-Gateway-Secret
       description: |
-        Cabecera compartida del gateway. Solo es obligatoria cuando el proceso
-        define `GATEWAY_SECRET`; el nombre es provisional hasta el acuerdo con
-        el clúster.
+        Cabecera compartida que agrega KrakenD al reenviar la petición. El
+        proceso la exige cuando define `GATEWAY_SECRET`.
     oauth2:
       type: oauth2
       description: |
@@ -297,6 +299,7 @@ components:
           tokenUrl: http://127.0.0.1:8080/token
           scopes:
             rutas:leer: Leer rutas publicadas por el CRUD
+            rutas:trazados: Solicitar al MID un trazado vial para el CRUD
             rutas:escribir: Crear, editar y cerrar rutas en el CRUD
             perfiles:leer: Leer el puntaje e insignia de un conductor
             reservas:leer: Leer las reservas de una ruta
